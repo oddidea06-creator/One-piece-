@@ -25,16 +25,25 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            OnePieceApp()
+            OnePieceApp(
+                onUpdateClick = {
+                    android.widget.Toast.makeText(
+                        this,
+                        "Update system setup is not connected yet.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            )
         }
     }
 }
 
 @Composable
-fun OnePieceApp() {
+fun OnePieceApp(onUpdateClick: () -> Unit) {
     val bg = Color(0xFF10121A)
     val panel = Color(0xFF1B1E2B)
     val accent = Color(0xFF8B70FF)
+
     val messages = remember { mutableStateListOf<ChatMessage>() }
     var input by remember { mutableStateOf("") }
 
@@ -58,22 +67,39 @@ fun OnePieceApp() {
                             .background(accent, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("O", color = Color.White, fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold)
+                        Text(
+                            "O",
+                            color = Color.White,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
 
                     Spacer(Modifier.width(12.dp))
 
                     Column {
-                        Text("ONE PIECE AI", color = Color.White,
-                            fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Your Personal AI Assistant",
-                            color = Color.LightGray, fontSize = 12.sp)
+                        Text(
+                            "ONE PIECE AI",
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Your Personal AI Assistant",
+                            color = Color.LightGray,
+                            fontSize = 12.sp
+                        )
                     }
 
                     Spacer(Modifier.weight(1f))
 
-                    Text("●", color = Color(0xFF55D68B), fontSize = 16.sp)
+                    TextButton(onClick = onUpdateClick) {
+                        Text(
+                            "UPDATE",
+                            color = accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
                 HorizontalDivider(
@@ -172,8 +198,10 @@ fun OnePieceApp() {
                         onValueChange = { input = it },
                         modifier = Modifier.weight(1f),
                         placeholder = {
-                            Text("Message ONE PIECE AI...",
-                                color = Color.Gray)
+                            Text(
+                                "Message ONE PIECE AI...",
+                                color = Color.Gray
+                            )
                         },
                         colors = TextFieldDefaults.colors(
                             focusedTextColor = Color.White,
@@ -194,7 +222,7 @@ fun OnePieceApp() {
                                 messages.add(ChatMessage(question, true))
                                 messages.add(
                                     ChatMessage(
-                                        "Your message is ready. Gemini AI connection will be added in the next step.",
+                                        "Gemini AI connection will be added next.",
                                         false
                                     )
                                 )
@@ -205,18 +233,14 @@ fun OnePieceApp() {
                         colors = ButtonDefaults.buttonColors(
                             containerColor = accent
                         ),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(
-                            horizontal = 16.dp,
-                            vertical = 12.dp
-                        )
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Text("➤", fontSize = 18.sp)
                     }
                 }
 
                 Text(
-                    "ONE PIECE AI • AI connection coming next",
+                    "ONE PIECE AI • Update system setup pending",
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 10.dp),
