@@ -35,31 +35,48 @@ import java.net.URL
 
 data class ChatMessage(val text: String, val isUser: Boolean)
 
+data class UpdateUiState(
+    val versionName: String = "",
+    val changelog: String = "",
+    val downloading: Boolean = false,
+    val progress: Int = 0,
+    val error: String? = null
+)
+
 class MainActivity : ComponentActivity() {
 
     private val updateInfoUrl =
         "https://raw.githubusercontent.com/oddidea06-creator/One-piece-/main/update.json"
 
     private var apkFile: File? = null
+    private var pendingApkUrl: String? = null
+
+    private var updateUiState by mutableStateOf<UpdateUiState?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContent {
             OnePieceApp(
-                onUpdateClick = { checkForUpdate() }
+                onUpdateClick = { checkForUpdate() },
+                updateState = updateUiState,
+                onConfirmUpdate = { startApkDownload() },
+                onDismissUpdate = { updateUiState = null }
             )
         }
     }
 
     private fun checkForUpdate() {
-        Toast.makeText(this, "Checking for updates...", Toast.LENGTH_SHORT).show()
+        updateUiState = UpdateUiState(
+            downloading = true,
+            changelog = "Checking for updates..."
+        )
 
         lifecycleScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val connection = URL(updateInfoUrl).openConnection()
-                        as HttpURLConnection
+                    val connection =
+                        URL(updateInfoUrl).openConnection() as HttpURLConnection
 
                     connection.connectTimeout = 15000
                     connection.readTimeout = 15000
@@ -75,17 +92,25 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val latestVersion = result.getInt("versionCode")
+                val versionName = result.optString(
+                    "versionName",
+                    latestVersion.toString()
+                )
+                val changelog = result.optString(
+                    "changelog",
+                    "Performance improvements and bug fixes."
+                )
                 val apkUrl = result.getString("apkUrl")
 
                 if (latestVersion > BuildConfig.VERSION_CODE) {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "New update found. Downloading...",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    pendingApkUrl = apkUrl
 
-                    downloadApk(apkUrl)
+                    updateUiState = UpdateUiState(
+                        versionName = versionName,
+                        changelog = changelog
+                    )
                 } else {
+                    updateUiState = null
                     Toast.makeText(
                         this@MainActivity,
                         "Your app is already up to date.",
@@ -94,20 +119,31 @@ class MainActivity : ComponentActivity() {
                 }
 
             } catch (e: Exception) {
-                Toast.makeText(
-                    this@MainActivity,
-                    "Update check failed: ${e.message}",
-                    Toast.LENGTH_LONG
-                ).show()
+                updateUiState = UpdateUiState(
+                    error = "Update check failed: ${e.message}"
+                )
             }
         }
     }
 
+    private fun startApkDownload() {
+        val url = pendingApkUrl ?: return
+
+        lifecycleScope.launch {
+            downloadApk(url)
+        }
+    }
+
     private suspend fun downloadApk(apkUrl: String) {
+        updateUiState = UpdateUiState(
+            downloading = true,
+            progress = 0
+        )
+
         try {
             val file = withContext(Dispatchers.IO) {
-                val connection = URL(apkUrl).openConnection()
-                    as HttpURLConnection
+                val connection =
+                    URL(apkUrl).openConnection() as HttpURLConnection
 
                 connection.connectTimeout = 20000
                 connection.readTimeout = 30000
@@ -117,11 +153,38 @@ class MainActivity : ComponentActivity() {
                         Environment.DIRECTORY_DOWNLOADS
                     ) ?: filesDir
 
-                    val outputFile = File(directory, "one-piece-ai-update.apk")
+                    val outputFile = File(
+                        directory,
+                        "one-piece-ai-update.apk"
+                    )
+
+                    val totalBytes = connection.contentLengthLong
 
                     connection.inputStream.use { input ->
                         outputFile.outputStream().use { output ->
-                            input.copyTo(output)
+                            val buffer = ByteArray(8192)
+                            var downloaded = 0L
+
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+
+                                output.write(buffer, 0, count)
+                                downloaded += count
+
+                                val percent = if (totalBytes > 0) {
+                                    ((downloaded * 100) / totalBytes).toInt()
+                                } else {
+                                    0
+                                }
+
+                                withContext(Dispatchers.Main) {
+                                    updateUiState = UpdateUiState(
+                                        downloading = true,
+                                        progress = percent
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -132,21 +195,14 @@ class MainActivity : ComponentActivity() {
             }
 
             apkFile = file
-
-            Toast.makeText(
-                this,
-                "Download complete. Preparing installer...",
-                Toast.LENGTH_LONG
-            ).show()
+            updateUiState = null
 
             installApk()
 
         } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                "Download failed: ${e.message}",
-                Toast.LENGTH_LONG
-            ).show()
+            updateUiState = UpdateUiState(
+                error = "Download failed: ${e.message}"
+            )
         }
     }
 
@@ -164,7 +220,7 @@ class MainActivity : ComponentActivity() {
 
             Toast.makeText(
                 this,
-                "Allow installs from this app, then tap UPDATE again.",
+                "Allow installs from this app, then return.",
                 Toast.LENGTH_LONG
             ).show()
             return
@@ -189,17 +245,20 @@ class MainActivity : ComponentActivity() {
             startActivity(intent)
 
         } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                "Installer error: ${e.message}",
-                Toast.LENGTH_LONG
-            ).show()
+            updateUiState = UpdateUiState(
+                error = "Installer error: ${e.message}"
+            )
         }
     }
 }
 
 @Composable
-fun OnePieceApp(onUpdateClick: () -> Unit) {
+fun OnePieceApp(
+    onUpdateClick: () -> Unit,
+    updateState: UpdateUiState?,
+    onConfirmUpdate: () -> Unit,
+    onDismissUpdate: () -> Unit
+) {
     val bg = Color(0xFF10121A)
     val panel = Color(0xFF1B1E2B)
     val accent = Color(0xFF8B70FF)
@@ -323,8 +382,11 @@ fun OnePieceApp(onUpdateClick: () -> Unit) {
                         items(messages) { message ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = if (message.isUser)
-                                    Arrangement.End else Arrangement.Start
+                                horizontalArrangement = if (message.isUser) {
+                                    Arrangement.End
+                                } else {
+                                    Arrangement.Start
+                                }
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -408,6 +470,82 @@ fun OnePieceApp(onUpdateClick: () -> Unit) {
                     fontSize = 10.sp
                 )
             }
+        }
+
+        updateState?.let { state ->
+            AlertDialog(
+                onDismissRequest = {
+                    if (!state.downloading) onDismissUpdate()
+                },
+                title = {
+                    Text(
+                        when {
+                            state.error != null -> "Update Error"
+                            state.downloading -> "Checking / Downloading"
+                            else -> "Update Available"
+                        }
+                    )
+                },
+                text = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        when {
+                            state.error != null -> {
+                                Text(state.error)
+                            }
+
+                            state.downloading -> {
+                                Text(
+                                    if (state.changelog.isNotEmpty()) {
+                                        state.changelog
+                                    } else {
+                                        "Downloading ONE PIECE AI... ${state.progress}%"
+                                    }
+                                )
+
+                                if (state.changelog.isEmpty()) {
+                                    LinearProgressIndicator(
+                                        progress = {
+                                            state.progress / 100f
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+
+                            else -> {
+                                Text("Version ${state.versionName} is available.")
+                                Text("What's new:\n${state.changelog}")
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    when {
+                        state.error != null -> {
+                            TextButton(onClick = onDismissUpdate) {
+                                Text("OK")
+                            }
+                        }
+
+                        state.downloading -> Unit
+
+                        else -> {
+                            TextButton(onClick = onConfirmUpdate) {
+                                Text("DOWNLOAD & INSTALL")
+                            }
+                        }
+                    }
+                },
+                dismissButton = {
+                    if (!state.downloading && state.error == null) {
+                        TextButton(onClick = onDismissUpdate) {
+                            Text("LATER")
+                        }
+                    }
+                }
+            )
         }
     }
 }
