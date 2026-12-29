@@ -13,8 +13,26 @@ android {
         applicationId = "com.onepiece.ai"
         minSdk = 23
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
+    }
+
+    signingConfigs {
+        create("stable") {
+            storeFile = file("onepiece-release.jks")
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KEY_ALIAS")
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("stable")
+        }
+        release {
+            signingConfig = signingConfigs.getByName("stable")
+        }
     }
 
     buildFeatures {
