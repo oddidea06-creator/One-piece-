@@ -5,118 +5,156 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class ChatSession(
-    val id: String,
-    val title: String,
-    val messages: List<ChatMessage>,
-    val updatedAt: Long
-)
-
 object ChatStorage {
 
-    private const val PREFS = "one_piece_chat_history"
-    private const val KEY_CHATS = "saved_chats"
+    private const val PREFS_NAME = "one_piece_chat_storage"
+    private const val CHATS_KEY = "saved_chats"
 
+    private fun getPreferences(context: Context) =
+        context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
+
+    // Save or update a conversation
+    fun saveChat(
+        context: Context,
+        session: ChatSession
+    ) {
+        synchronized(this) {
+            val chats = getChats(context).toMutableList()
+
+            val existingIndex = chats.indexOfFirst {
+                it.id == session.id
+            }
+
+            if (existingIndex >= 0) {
+                chats[existingIndex] = session
+            } else {
+                chats.add(session)
+            }
+
+            saveAllChats(context, chats)
+        }
+    }
+
+    // Get all saved conversations
     fun getChats(context: Context): List<ChatSession> {
-        return try {
-            val raw = context.getSharedPreferences(
-                PREFS, Context.MODE_PRIVATE
-            ).getString(KEY_CHATS, "[]") ?: "[]"
+        synchronized(this) {
+            val savedData = getPreferences(context)
+                .getString(CHATS_KEY, "[]")
+                ?: "[]"
 
-            val array = JSONArray(raw)
-            val chats = mutableListOf<ChatSession>()
+            return try {
+                val jsonArray = JSONArray(savedData)
+                val chats = mutableListOf<ChatSession>()
 
-            for (i in 0 until array.length()) {
-                val item = array.getJSONObject(i)
-                val messageArray = item.getJSONArray("messages")
-                val messages = mutableListOf<ChatMessage>()
+                for (i in 0 until jsonArray.length()) {
+                    val chatObject = jsonArray.optJSONObject(i)
+                        ?: continue
 
-                for (j in 0 until messageArray.length()) {
-                    val message = messageArray.getJSONObject(j)
-                    messages.add(
-                        ChatMessage(
-                            text = message.optString("text"),
-                            isUser = message.optBoolean("isUser")
+                    val messagesArray =
+                        chatObject.optJSONArray("messages")
+                            ?: JSONArray()
+
+                    val messages = mutableListOf<ChatMessage>()
+
+                    for (j in 0 until messagesArray.length()) {
+                        val messageObject =
+                            messagesArray.optJSONObject(j)
+                                ?: continue
+
+                        messages.add(
+                            ChatMessage(
+                                text = messageObject.optString("text", ""),
+                                isUser = messageObject.optBoolean(
+                                    "isUser",
+                                    false
+                                ),
+                                timestamp = messageObject.optLong(
+                                    "timestamp",
+                                    System.currentTimeMillis()
+                                )
+                            )
+                        )
+                    }
+
+                    chats.add(
+                        ChatSession(
+                            id = chatObject.optString("id", ""),
+                            title = chatObject.optString(
+                                "title",
+                                "New Chat"
+                            ),
+                            messages = messages,
+                            updatedAt = chatObject.optLong(
+                                "updatedAt",
+                                System.currentTimeMillis()
+                            )
                         )
                     )
                 }
 
-                chats.add(
-                    ChatSession(
-                        id = item.optString("id"),
-                        title = item.optString("title"),
-                        messages = messages,
-                        updatedAt = item.optLong("updatedAt")
-                    )
-                )
-            }
+                chats.filter { it.id.isNotBlank() }
 
-            chats.sortedByDescending { it.updatedAt }
-        } catch (_: Exception) {
-            emptyList()
+            } catch (_: Exception) {
+                emptyList()
+            }
         }
     }
 
-    fun saveChat(context: Context, chat: ChatSession) {
-        val chats = getChats(context).toMutableList()
-        chats.removeAll { it.id == chat.id }
-        chats.add(chat)
+    // Delete a conversation
+    fun deleteChat(
+        context: Context,
+        chatId: String
+    ) {
+        synchronized(this) {
+            val updatedChats = getChats(context)
+                .filterNot { it.id == chatId }
 
-        val array = JSONArray()
-
-        chats.sortedByDescending { it.updatedAt }.forEach { session ->
-            val item = JSONObject()
-            item.put("id", session.id)
-            item.put("title", session.title)
-            item.put("updatedAt", session.updatedAt)
-
-            val messages = JSONArray()
-
-            session.messages.forEach { message ->
-                messages.put(
-                    JSONObject().apply {
-                        put("text", message.text)
-                        put("isUser", message.isUser)
-                    }
-                )
-            }
-
-            item.put("messages", messages)
-            array.put(item)
+            saveAllChats(context, updatedChats)
         }
-
-        context.getSharedPreferences(
-            PREFS, Context.MODE_PRIVATE
-        ).edit().putString(KEY_CHATS, array.toString()).apply()
     }
 
-    fun deleteChat(context: Context, id: String) {
-        val chats = getChats(context).filterNot { it.id == id }
-        val array = JSONArray()
+    // Delete all conversations
+    fun deleteAllChats(context: Context) {
+        synchronized(this) {
+            saveAllChats(context, emptyList())
+        }
+    }
+
+    // Save the complete chat list internally
+    private fun saveAllChats(
+        context: Context,
+        chats: List<ChatSession>
+    ) {
+        val jsonArray = JSONArray()
 
         chats.forEach { session ->
-            val item = JSONObject()
-            item.put("id", session.id)
-            item.put("title", session.title)
-            item.put("updatedAt", session.updatedAt)
 
-            val messages = JSONArray()
+            val messagesArray = JSONArray()
 
             session.messages.forEach { message ->
-                messages.put(
-                    JSONObject().apply {
-                        put("text", message.text)
-                        put("isUser", message.isUser)
-                    }
-                )
+                val messageObject = JSONObject()
+                    .put("text", message.text)
+                    .put("isUser", message.isUser)
+                    .put("timestamp", message.timestamp)
+
+                messagesArray.put(messageObject)
             }
 
-            item.put("messages", messages)
-            array.put(item)
+            val chatObject = JSONObject()
+                .put("id", session.id)
+                .put("title", session.title)
+                .put("updatedAt", session.updatedAt)
+                .put("messages", messagesArray)
+
+            jsonArray.put(chatObject)
         }
 
-        context.getSharedPreferences(
-            PREFS, Context.MODE_PRIVATE
-        ).edit().putString(KEY_CHATS, array.toString()).apply()
+        getPreferences(context)
+            .edit()
+            .putString(CHATS_KEY, jsonArray.toString())
+            .apply()
     }
 }
