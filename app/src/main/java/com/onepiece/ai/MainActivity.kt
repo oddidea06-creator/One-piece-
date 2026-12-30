@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -64,22 +66,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Load the previously saved API key.
         connectedApiKey = preferences.getString("gemini_api_key", null)
 
         setContent {
             val currentKey = connectedApiKey
 
             if (currentKey.isNullOrBlank()) {
-
                 GeminiKeyLoginScreen(
                     onConnect = { enteredKey ->
-
                         val cleanKey = enteredKey.trim()
 
                         if (cleanKey.isNotBlank()) {
-
-                            // Save the API key without sending a test request.
                             preferences.edit()
                                 .putString("gemini_api_key", cleanKey)
                                 .apply()
@@ -94,9 +91,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 )
-
             } else {
-
                 OnePieceApp(
                     onUpdateClick = {
                         checkForUpdate()
@@ -108,11 +103,12 @@ class MainActivity : ComponentActivity() {
                     onDismissUpdate = {
                         updateUiState = null
                     },
-                    onSendMessage = { conversation ->
+                    onSendMessage = { conversation, onChunk ->
                         withContext(Dispatchers.IO) {
                             GeminiApi.generateReply(
                                 currentKey,
-                                conversation
+                                conversation,
+                                onChunk
                             )
                         }
                     }
@@ -120,8 +116,6 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-
-    // The saved API key remains on this device.
 
     private fun checkForUpdate() {
         updateUiState = UpdateUiState(
@@ -319,7 +313,10 @@ fun OnePieceApp(
     updateState: UpdateUiState?,
     onConfirmUpdate: () -> Unit,
     onDismissUpdate: () -> Unit,
-    onSendMessage: suspend (List<ChatMessage>) -> String
+    onSendMessage: suspend (
+        List<ChatMessage>,
+        (String) -> Unit
+    ) -> String
 ) {
     val background = Color(0xFF080A12)
     val surface = Color(0xFF141725)
@@ -340,6 +337,9 @@ fun OnePieceApp(
 
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    val mainHandler = remember {
+        Handler(Looper.getMainLooper())
+    }
 
     fun sendConversation(conversation: List<ChatMessage>) {
         if (isSending) return
@@ -347,25 +347,51 @@ fun OnePieceApp(
         isSending = true
         chatError = null
 
+        val responseIndex = messages.size
+        messages.add(ChatMessage("", false))
+
         scope.launch {
             try {
-                val answer = onSendMessage(conversation)
+                val answer = onSendMessage(conversation) { chunk ->
+                    mainHandler.post {
+                        if (
+                            responseIndex < messages.size &&
+                            isSending
+                        ) {
+                            val oldMessage = messages[responseIndex]
+                            messages[responseIndex] = oldMessage.copy(
+                                text = oldMessage.text + chunk
+                            )
+                        }
+                    }
+                }
 
                 if (answer.startsWith("Error:")) {
+                    if (responseIndex < messages.size) {
+                        messages.removeAt(responseIndex)
+                    }
+
                     chatError = answer
                     lastFailedConversation = conversation
                 } else {
-                    messages.add(
-                        ChatMessage(
+                    if (responseIndex < messages.size) {
+                        messages[responseIndex] = ChatMessage(
                             text = answer,
                             isUser = false
                         )
-                    )
+                    }
+
                     lastFailedConversation = null
                 }
+
             } catch (e: Exception) {
+                if (responseIndex < messages.size) {
+                    messages.removeAt(responseIndex)
+                }
+
                 chatError = "Something went wrong: ${e.message ?: "Please try again."}"
                 lastFailedConversation = conversation
+
             } finally {
                 isSending = false
             }
@@ -526,6 +552,7 @@ fun OnePieceApp(
                     }
                 }
 
+
                 Spacer(modifier = Modifier.height(18.dp))
 
                 Row(
@@ -536,8 +563,8 @@ fun OnePieceApp(
                     Text(
                         text = "AI CONVERSATION",
                         color = white,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
                     )
 
                     TextButton(
@@ -550,11 +577,9 @@ fun OnePieceApp(
                         },
                         enabled = !isSending
                     ) {
-                        Text("Clear chat", color = purple)
+                        Text("CLEAR CHAT", color = muted)
                     }
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
 
                 if (messages.isEmpty()) {
                     Card(
@@ -564,21 +589,23 @@ fun OnePieceApp(
                             containerColor = surface
                         )
                     ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             Text(
-                                text = "Hello! I'm ONE PIECE AI.",
+                                text = "Welcome to ONE PIECE AI",
                                 color = white,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold
                             )
 
-                            Spacer(modifier = Modifier.height(7.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
 
                             Text(
-                                text = "Ask me anything. I can follow the conversation and use earlier messages in this chat to understand your follow-up questions.",
+                                text = "Ask anything. Your AI adventure starts here.",
                                 color = muted,
-                                fontSize = 13.sp,
-                                lineHeight = 20.sp
+                                fontSize = 13.sp
                             )
                         }
                     }
@@ -586,86 +613,100 @@ fun OnePieceApp(
 
                 messages.forEach { message ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 5.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = if (message.isUser) {
                             Arrangement.End
                         } else {
                             Arrangement.Start
                         }
                     ) {
-                        Surface(
-                            modifier = Modifier.widthIn(max = 310.dp),
-                            shape = RoundedCornerShape(18.dp),
-                            color = if (message.isUser) {
-                                Color(0xFF34245B)
-                            } else {
-                                surface
-                            }
+                        Card(
+                            modifier = Modifier.widthIn(max = 290.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (message.isUser) {
+                                    Color(0xFF49347A)
+                                } else {
+                                    surface
+                                }
+                            )
                         ) {
                             Text(
                                 text = message.text,
-                                modifier = Modifier.padding(14.dp),
                                 color = white,
+                                modifier = Modifier.padding(14.dp),
                                 fontSize = 14.sp,
                                 lineHeight = 21.sp
                             )
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
 
                 if (isSending) {
                     Card(
+                        modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(
                             containerColor = surface
                         ),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(15.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(17.dp),
+                                modifier = Modifier.size(19.dp),
                                 color = purple,
                                 strokeWidth = 2.dp
                             )
 
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
 
                             Text(
-                                text = "ONE PIECE AI is thinking...",
+                                text = "ONE PIECE AI is replying...",
                                 color = muted,
-                                fontSize = 12.sp
+                                fontSize = 13.sp
                             )
                         }
                     }
                 }
 
-                chatError?.let { error ->
-                    Text(
-                        text = error,
-                        color = Color(0xFFFF7777),
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-
-                    if (lastFailedConversation != null) {
-                        TextButton(
-                            onClick = {
-                                val retryConversation = lastFailedConversation
-                                if (retryConversation != null && !isSending) {
-                                    sendConversation(retryConversation)
-                                }
-                            },
-                            enabled = !isSending
+                if (chatError != null) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color(0xFF351D29)
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp)
                         ) {
                             Text(
-                                text = "RETRY",
-                                color = purple,
-                                fontWeight = FontWeight.Bold
+                                text = chatError ?: "",
+                                color = Color(0xFFFF9EAA),
+                                fontSize = 13.sp
                             )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Button(
+                                onClick = {
+                                    val failed = lastFailedConversation
+                                    if (failed != null && !isSending) {
+                                        sendConversation(failed)
+                                    }
+                                },
+                                enabled = !isSending &&
+                                    lastFailedConversation != null,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = purple
+                                )
+                            ) {
+                                Text("RETRY")
+                            }
                         }
                     }
                 }
@@ -676,181 +717,127 @@ fun OnePieceApp(
                     value = messageInput,
                     onValueChange = {
                         messageInput = it
-                        chatError = null
                     },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isSending,
                     placeholder = {
                         Text(
-                            "Message ONE PIECE AI...",
+                            "Type your message...",
                             color = muted
                         )
                     },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = white,
                         unfocusedTextColor = white,
                         focusedBorderColor = purple,
-                        unfocusedBorderColor = Color(0xFF34384A),
+                        unfocusedBorderColor = muted,
                         cursorColor = purple,
                         focusedContainerColor = surface,
                         unfocusedContainerColor = surface
-                    ),
-                    maxLines = 5
+                    )
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Button(
                     onClick = {
-                        val question = messageInput.trim()
+                        val typedMessage = messageInput.trim()
 
-                        if (question.isNotBlank() && !isSending) {
+                        if (typedMessage.isNotEmpty() && !isSending) {
                             messages.add(
                                 ChatMessage(
-                                    text = question,
+                                    text = typedMessage,
                                     isUser = true
                                 )
                             )
 
                             messageInput = ""
-                            chatError = null
 
-                            val conversationSnapshot = messages.toList()
-                            sendConversation(conversationSnapshot)
+                            val conversation = messages.toList()
+                            sendConversation(conversation)
                         }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
                     enabled = messageInput.isNotBlank() && !isSending,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(15.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = purple,
                         disabledContainerColor = Color(0xFF393044)
                     )
                 ) {
                     Text(
-                        text = if (isSending) {
-                            "PLEASE WAIT..."
-                        } else {
-                            "SEND MESSAGE"
-                        },
+                        text = if (isSending) "PLEASE WAIT..." else "SEND MESSAGE",
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        fontSize = 14.sp
                     )
                 }
-
-                Spacer(modifier = Modifier.height(30.dp))
-
-                HorizontalDivider(
-                    color = Color(0xFF292D3C)
-                )
-
-                Spacer(modifier = Modifier.height(15.dp))
-
-                Text(
-                    text = "ONE PIECE AI  •  Version 1.8",
-                    color = muted,
-                    fontSize = 11.sp,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                )
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                OutlinedButton(
-                    onClick = onUpdateClick,
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "CHECK FOR UPDATES",
-                        color = purple
+                        text = "ONE PIECE AI  •  VERSION 1.8",
+                        color = muted,
+                        fontSize = 10.sp
                     )
-                }
-            }
-        }
-    }
 
-    updateState?.let { state ->
-        AlertDialog(
-            onDismissRequest = onDismissUpdate,
-            containerColor = surface,
-            title = {
-                Text(
-                    text = "App Update",
-                    color = white,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column {
-                    when {
-                        state.error != null -> {
-                            Text(
-                                text = state.error,
-                                color = Color(0xFFFF7777)
-                            )
-                        }
-
-                        state.downloading -> {
-                            Text(
-                                text = state.changelog.ifBlank {
-                                    "Downloading update..."
-                                },
-                                color = white
-                            )
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            LinearProgressIndicator(
-                                progress = {
-                                    state.progress / 100f
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = purple
-                            )
-
-                            Text(
-                                text = "${state.progress}%",
-                                color = muted,
-                                modifier = Modifier.padding(top = 8.dp)
-                            )
-                        }
-
-                        else -> {
-                            Text(
-                                text = "New version ${state.versionName} is available.",
-                                color = white
-                            )
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Text(
-                                text = state.changelog,
-                                color = muted
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                if (!state.downloading && state.error == null) {
-                    TextButton(onClick = onConfirmUpdate) {
+                    TextButton(
+                        onClick = onUpdateClick
+                    ) {
                         Text(
-                            text = "UPDATE",
-                            color = purple
+                            text = "CHECK FOR UPDATES",
+                            color = purple,
+                            fontSize = 10.sp
                         )
                     }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissUpdate) {
+            }
+        }
+
+        if (updateState != null) {
+            AlertDialog(
+                onDismissRequest = onDismissUpdate,
+                title = {
                     Text(
-                        text = "CLOSE",
+                        text = "UPDATE AVAILABLE",
+                        color = white
+                    )
+                },
+                text = {
+                    Text(
+                        text = updateState.message,
                         color = muted
                     )
-                }
-            }
-        )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = onConfirmUpdate
+                    ) {
+                        Text(
+                            text = "UPDATE NOW",
+                            color = purple
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = onDismissUpdate
+                    ) {
+                        Text(
+                            text = "LATER",
+                            color = muted
+                        )
+                    }
+                },
+                containerColor = surface
+            )
+        }
     }
 }
