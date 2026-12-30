@@ -14,7 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.platform.LocalClipboardManager
+import android.speech.tts.TextToSpeech\nimport androidx.compose.runtime.*\nimport androidx.compose.ui.platform.LocalContext\nimport androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 
 @Composable
@@ -24,7 +24,7 @@ fun MessageItem(
 ) {
 
     val colors = MaterialTheme.colorScheme
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboardManager.current\n    val context = LocalContext.current\n    val tts = remember { TextToSpeech(context, null) }\n    DisposableEffect(tts) { onDispose { tts.stop(); tts.shutdown() } }
 
     val isUser = message.isUser
 
