@@ -15,8 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,7 +29,6 @@ fun ChatScreen(
     onBack: () -> Unit,
     onChangeApiKey: () -> Unit
 ) {
-
     var messages by remember {
         mutableStateOf<List<ChatMessage>>(emptyList())
     }
@@ -51,12 +49,7 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val colors = MaterialTheme.colorScheme
 
-    // =================================
-    // SEND MESSAGE
-    // =================================
-
     fun sendMessage() {
-
         val prompt = inputText.trim()
 
         if (prompt.isBlank() || isGenerating) return
@@ -83,11 +76,8 @@ fun ChatScreen(
         isGenerating = true
 
         scope.launch {
-
             try {
-
                 val response = withContext(Dispatchers.IO) {
-
                     GeminiApi.generateReply(
                         apiKey = apiKey,
                         history = requestHistory
@@ -100,36 +90,24 @@ fun ChatScreen(
                 )
 
             } catch (e: Exception) {
-
                 messages = requestHistory
 
                 errorMessage = e.message
                     ?: "Unable to connect. Please try again."
 
             } finally {
-
                 isGenerating = false
             }
         }
     }
 
-    // =================================
-    // AUTOMATIC SCROLL
-    // =================================
-
     LaunchedEffect(messages.size, isGenerating) {
-
         if (messages.isNotEmpty()) {
-
             listState.animateScrollToItem(
                 messages.lastIndex
             )
         }
     }
-
-    // =================================
-    // MAIN CHAT LAYOUT
-    // =================================
 
     Column(
         modifier = Modifier
@@ -147,11 +125,9 @@ fun ChatScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
-
                 TextButton(onClick = onBack) {
                     Text("‹ Back")
                 }
@@ -159,11 +135,10 @@ fun ChatScreen(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Column {
-
                     Text(
                         text = "ONE PIECE AI",
                         fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                         color = colors.primary
                     )
 
@@ -175,34 +150,27 @@ fun ChatScreen(
                 }
             }
 
-            TextButton(
-                onClick = onChangeApiKey
-            ) {
+            TextButton(onClick = onChangeApiKey) {
                 Text("API Key")
             }
         }
 
         HorizontalDivider()
 
-        // =================================
         // MESSAGE LIST
-        // =================================
 
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-
             if (messages.isEmpty()) {
-
                 Column(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-
                     Text(
                         text = "✦",
                         fontSize = 48.sp,
@@ -214,7 +182,7 @@ fun ChatScreen(
                     Text(
                         text = "How can I help you?",
                         fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                         color = colors.onBackground
                     )
 
@@ -226,44 +194,33 @@ fun ChatScreen(
                         color = colors.onSurfaceVariant
                     )
                 }
-
             } else {
-
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 12.dp),
-                    contentPadding = PaddingValues(
-                        vertical = 16.dp
-                    ),
+                    contentPadding = PaddingValues(vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-
                     itemsIndexed(messages) { _, message ->
-
-                        MessageBubble(
-                            message = message
-                        )
+                        if (message.text.isNotBlank()) {
+                            MessageItem(message = message)
+                        }
                     }
 
                     if (isGenerating) {
-
                         item {
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp
                                 )
 
-                                Spacer(
-                                    modifier = Modifier.width(10.dp)
-                                )
+                                Spacer(modifier = Modifier.width(10.dp))
 
                                 Text(
                                     text = "ONE PIECE AI is thinking...",
@@ -277,12 +234,9 @@ fun ChatScreen(
             }
         }
 
-        // =================================
         // ERROR MESSAGE
-        // =================================
 
         errorMessage?.let { error ->
-
             Text(
                 text = error,
                 color = colors.error,
@@ -294,22 +248,18 @@ fun ChatScreen(
             )
         }
 
-        // =================================
         // MESSAGE INPUT
-        // =================================
 
         Surface(
             color = colors.surface,
             shadowElevation = 6.dp
         ) {
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-
                 BasicTextField(
                     value = inputText,
                     onValueChange = {
@@ -326,7 +276,7 @@ fun ChatScreen(
                             vertical = 14.dp
                         ),
                     enabled = !isGenerating,
-                    textStyle = androidx.compose.ui.text.TextStyle(
+                    textStyle = TextStyle(
                         color = colors.onSurface,
                         fontSize = 15.sp
                     ),
@@ -339,11 +289,8 @@ fun ChatScreen(
                         }
                     ),
                     decorationBox = { innerTextField ->
-
                         Box {
-
                             if (inputText.isEmpty()) {
-
                                 Text(
                                     text = "Message ONE PIECE AI...",
                                     color = colors.onSurfaceVariant,
@@ -362,64 +309,17 @@ fun ChatScreen(
                     onClick = {
                         sendMessage()
                     },
-                    enabled = inputText.isNotBlank() &&
-                        !isGenerating,
+                    enabled = inputText.isNotBlank() && !isGenerating,
                     modifier = Modifier.size(52.dp),
                     shape = CircleShape,
                     contentPadding = PaddingValues(0.dp)
                 ) {
-
                     Text(
                         text = "➤",
                         fontSize = 22.sp
                     )
                 }
             }
-        }
-    }
-}
-
-// =====================================
-// MESSAGE BUBBLE
-// =====================================
-
-@Composable
-private fun MessageBubble(
-    message: ChatMessage
-) {
-
-    val colors = MaterialTheme.colorScheme
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (message.isUser) {
-            Arrangement.End
-        } else {
-            Arrangement.Start
-        }
-    ) {
-
-        Surface(
-            modifier = Modifier.widthIn(max = 300.dp),
-            shape = RoundedCornerShape(18.dp),
-            color = if (message.isUser) {
-                colors.primary
-            } else {
-                colors.surfaceVariant
-            }
-        ) {
-
-            Text(
-                text = message.text,
-                modifier = Modifier.padding(14.dp),
-                color = if (message.isUser) {
-                    colors.onPrimary
-                } else {
-                    colors.onSurface
-                },
-                fontSize = 15.sp,
-                lineHeight = 22.sp
-            )
         }
     }
 }
