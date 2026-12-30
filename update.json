@@ -1,7 +1,7 @@
 
 {
-  "versionCode": 9,
-  "versionName": "1.8",
-  "changelog": "Improved app stability, API error handling, secure API key storage, and update checking.",
+  "versionCode": 10,
+  "versionName": "1.9",
+  "changelog": "New minimalist black home screen, three-line navigation menu, chat prompt composer, About screen, and refreshed dark interface.",
   "apkUrl": "https://github.com/oddidea06-creator/One-piece-/releases/download/latest/app-debug.apk"
 }
