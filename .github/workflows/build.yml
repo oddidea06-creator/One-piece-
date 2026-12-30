@@ -54,7 +54,7 @@ jobs:
           tag_name: latest
           name: ONE PIECE AI Latest
           body: |
-            ONE PIECE AI Version 1.8
+            ONE PIECE AI Version 1.9
 
             Automated Android Debug APK build.
           files: app/build/outputs/apk/debug/app-debug.apk
