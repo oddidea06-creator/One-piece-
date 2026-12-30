@@ -60,8 +60,8 @@ The workflow also packages the APK into a ZIP and publishes both files to the Gi
 
 ## Version
 
-- Version name: 2.0
-- Version code: 11
+- Version name: 3.0
+- Version code: 12
 
 ## Disclaimer
 
