@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build signed Android release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -32,75 +32,81 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug
-
-      - name: Verify APK
+      - name: Restore permanent signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          test -n "$KEYSTORE_BASE64" || { echo "Missing KEYSTORE_BASE64 secret"; exit 1; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/onepiece-release.jks
+          test -s app/onepiece-release.jks
+          chmod 600 app/onepiece-release.jks
+
+      - name: Verify signing configuration
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_PASSWORD" || { echo "Missing KEYSTORE_PASSWORD secret"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "Missing KEY_ALIAS secret"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "Missing KEY_PASSWORD secret"; exit 1; }
+          keytool -list -keystore app/onepiece-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS"
+
+      - name: Build signed Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease
+
+      - name: Verify signed APK
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          $ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner verify --verbose "$APK"
+          ls -lh "$APK"
 
       - name: Create ZIP Package
         run: |
           mkdir -p release-package
-          cp app/build/outputs/apk/debug/app-debug.apk release-package/ONE-PIECE-AI-3.0.apk
+          cp app/build/outputs/apk/release/app-release.apk release-package/ONE-PIECE-AI-3.1.apk
           cat > release-package/INSTALL.txt <<'EOF'
-          ONE PIECE AI 3.0
+          ONE PIECE AI 3.1
 
-          ZIP CONTENTS
-          1. ONE-PIECE-AI-3.0.apk - Android application installer.
-          2. INSTALL.txt - Installation and setup instructions.
+          This is the permanently signed release APK.
+          Install it over an existing installation only if that installation
+          was signed with the same permanent release key.
 
-          INSTALLATION
-          1. Extract this ZIP file on your Android phone.
-          2. Tap ONE-PIECE-AI-3.0.apk.
-          3. If Android asks, allow your file manager or browser to install apps.
-          4. Complete installation and open ONE PIECE AI.
-          5. Enter your own Google Gemini API key in the app to use AI chat.
+          Android may ask you to confirm installation. This is normal.
 
-          FEATURES
-          - Streaming Gemini replies.
-          - Quick, Smart and Deep reasoning modes.
-          - Optional Google Search with source links.
-          - Updated chat interface and navigation drawer.
-          - Local chat history, voice input, copy and text-to-speech.
-
-          SECURITY
-          - Your Gemini API key is stored encrypted on your device.
-          - Never share your API key or upload it to GitHub.
-          - This package contains the APK installer, not editable source code.
+          If upgrading from an older debug-signed build, Android may reject
+          the update because its signing certificate is different. Back up
+          any important local data before considering a one-time reinstall.
           EOF
           cd release-package
-          zip -9 ../ONE-PIECE-AI-3.0.zip ONE-PIECE-AI-3.0.apk INSTALL.txt
+          zip -9 ../ONE-PIECE-AI-3.1.zip ONE-PIECE-AI-3.1.apk INSTALL.txt
 
       - name: Upload APK and ZIP Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-PIECE-AI-3.0-PACKAGE
+          name: ONE-PIECE-AI-3.1-RELEASE
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            ONE-PIECE-AI-3.0.zip
+            app/build/outputs/apk/release/app-release.apk
+            ONE-PIECE-AI-3.1.zip
           retention-days: 30
-
-      - name: Remove obsolete 2.0 ZIP asset
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete-asset latest ONE-PIECE-AI-2.0.zip --yes || true
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: ONE PIECE AI 3.0
+          name: ONE PIECE AI 3.1
           body: |
-            ONE PIECE AI Version 3.0
+            ONE PIECE AI Version 3.1
 
-            Downloads:
-            - app-debug.apk: Direct Android installer.
-            - ONE-PIECE-AI-3.0.zip: ZIP package containing the APK and installation instructions.
+            Permanently signed release APK for future in-app updates.
+            Android installation confirmation is still required.
           files: |
-            app/build/outputs/apk/debug/app-debug.apk
-            ONE-PIECE-AI-3.0.zip
+            app/build/outputs/apk/release/app-release.apk
+            ONE-PIECE-AI-3.1.zip
           overwrite_files: true
           make_latest: true
