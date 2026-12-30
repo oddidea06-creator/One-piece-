@@ -103,27 +103,7 @@ fun HomeScreen(
                 Spacer(Modifier.width(12.dp))
             }
 
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "ONE PIECE",
-                        color = Color.White,
-                        fontSize = 35.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 2.sp
-                    )
-                    Text(
-                        "AI",
-                        color = Color(0xFFB794F6),
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 8.sp
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.weight(1f))
 
             Row(
                 modifier = Modifier
