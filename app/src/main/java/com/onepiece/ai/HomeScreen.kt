@@ -143,6 +143,21 @@ fun HomeScreen(
                 )
                 IconButton(
                     onClick = {
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message")
+                        }
+                        try {
+                            voiceInput.launch(intent)
+                        } catch (_: Exception) {
+                            prompt = prompt
+                        }
+                    }
+                ) {
+                    Text("🎙", color = Color.White, fontSize = 19.sp)
+                }
+                IconButton(
+                    onClick = {
                         if (prompt.isNotBlank()) onStartChat(prompt.trim())
                     },
                     enabled = prompt.isNotBlank(),
