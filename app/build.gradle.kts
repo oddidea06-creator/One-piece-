@@ -13,6 +13,7 @@ android {
         applicationId = "com.onepiece.ai"
         minSdk = 23
         targetSdk = 35
+
         versionCode = 9
         versionName = "1.8"
     }
@@ -20,18 +21,25 @@ android {
     signingConfigs {
         create("stable") {
             storeFile = file("onepiece-release.jks")
-            storePassword = System.getenv("KEYSTORE_PASSWORD")
-            keyAlias = System.getenv("KEY_ALIAS")
-            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            storePassword =
+                System.getenv("KEYSTORE_PASSWORD") ?: ""
+            keyAlias =
+                System.getenv("KEY_ALIAS") ?: ""
+            keyPassword =
+                System.getenv("KEY_PASSWORD")
+                    ?: System.getenv("KEYSTORE_PASSWORD")
+                    ?: ""
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("stable")
+            // Use Android's default debug signing.
         }
+
         release {
             signingConfig = signingConfigs.getByName("stable")
+            isMinifyEnabled = false
         }
     }
 
@@ -52,10 +60,15 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
+
     implementation("androidx.activity:activity-compose:1.10.1")
+
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
 
-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation(
+        platform("androidx.compose:compose-bom:2024.12.01")
+    )
+
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
