@@ -1,49 +1,77 @@
-# One-piece-
-ONE PIECE
 
-ONE PIECE is an Android-first AI personal assistant project.
+# ONE PIECE AI
 
-Our vision is to build an intelligent personal AI agent powered by Google Gemini.
+An Android AI chat application powered by Google's Gemini API.
 
-Vision
+## About
 
-- Google Gemini as the AI Brain.
-- Android-first application.
-- ChatGPT-like conversational experience.
-- Intelligent personal assistant.
-- Tool integrations with user permission.
-- Continuous development and improvement.
+ONE PIECE AI is an Android application designed to provide an AI chat experience through Google's Gemini models.
 
-Development Approach
+## Features
 
-This project will be developed step by step using GitHub on an Android phone.
+- AI chat powered by Gemini API
+- Secure API key storage using Android Keystore
+- Local chat history
+- Multiple chat sessions
+- Chat history management
+- Copy AI responses
+- App settings
+- Update checking through GitHub
+- Jetpack Compose interface
 
-Every step will explain the code, its purpose, and how to test it.
+## Technology
 
-Planned Features
+- Kotlin
+- Android SDK
+- Jetpack Compose
+- Material 3
+- Google Gemini API
+- Android Keystore
+- Gradle
 
-- [ ] Android application setup
-- [ ] AI chat interface
-- [ ] Gemini AI integration
-- [ ] Conversation history
-- [ ] Personal assistant capabilities
-- [ ] Voice interaction
-- [ ] Tool and app integrations
-- [ ] Privacy and security controls
+## Requirements
 
-Security
+- Android 6.0 or later
+- Internet connection
+- Google Gemini API key
 
-- Never expose API keys.
-- Never upload passwords or access tokens.
-- Keep Gemini API credentials outside the public Android source code.
-- Ask permission before performing personal actions.
+## Getting Started
 
-Current Status
+1. Download and install the APK.
+2. Open ONE PIECE AI.
+3. Add your Gemini API key in the app settings.
+4. Start chatting.
 
-Project setup stage. Android source code has not yet been added.
+Get your Gemini API key:
 
-Repository: https://github.com/oddidea06-creator/One-piece-
+https://aistudio.google.com/apikey
 
-Branch: main
+## Build
 
-This is an independent development project.
+This project uses GitHub Actions to build the Android APK.
+
+You can also build locally using:
+
+```bash
+gradle assembleDebug
+```
+
+Debug APK output:
+
+`app/build/outputs/apk/debug/app-debug.apk`
+
+## Repository
+
+https://github.com/oddidea06-creator/One-piece-
+
+## Version
+
+Current version: 1.8
+
+Version code: 9
+
+## Disclaimer
+
+ONE PIECE AI is an independent project and is not officially affiliated with Google or the creators of One Piece.
+
+Gemini API usage is subject to Google's terms and policies.
