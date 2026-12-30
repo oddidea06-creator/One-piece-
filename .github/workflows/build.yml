@@ -50,7 +50,7 @@ jobs:
 
           # Accept clean Base64, and recover the payload if copied with a label.
           RAW="$(printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ')"
-          PAYLOAD="$(printf '%s' "$RAW" | grep -oE '(MII|/v3\\+)[A-Za-z0-9+/=]+' | head -n 1 || true)"
+          PAYLOAD="$(printf '%s' "$RAW" | grep -oE '(MII|/v3\+)[A-Za-z0-9+/=]+' | head -n 1 || true)"
           if [ -z "$PAYLOAD" ]; then
             PAYLOAD="$(printf '%s' "$RAW" | tr -cd 'A-Za-z0-9+/=')"
           fi
