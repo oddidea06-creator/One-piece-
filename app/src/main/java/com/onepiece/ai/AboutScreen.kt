@@ -33,7 +33,7 @@ fun AboutScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(22.dp))
             Text("Your personal AI assistant", color = Color.White, fontSize = 17.sp)
             Spacer(Modifier.height(12.dp))
-            Text("Version 1.9", color = Color(0xFFB7B7C2), fontSize = 13.sp)
+            Text("Version 2.0", color = Color(0xFFB7B7C2), fontSize = 13.sp)
             Spacer(Modifier.height(34.dp))
             Text(
                 "ONE PIECE AI connects to Google Gemini using the API key you provide. Your key is stored encrypted on this device. Your prompts are sent to Google to generate AI responses.",
