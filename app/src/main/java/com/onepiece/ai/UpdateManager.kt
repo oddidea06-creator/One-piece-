@@ -16,14 +16,8 @@ import java.net.URL
 
 object UpdateManager {
 
-    private const val GITHUB_OWNER = "oddidea06-creator"
-    private const val GITHUB_REPO = "One-piece-"
-
-    private const val RELEASES_API =
-        "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
-
-    private const val RELEASES_PAGE =
-        "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
+    private const val UPDATE_URL =
+        "https://raw.githubusercontent.com/oddidea06-creator/One-piece-/main/update.json"
 
     fun checkForUpdates(context: Context) {
 
@@ -37,89 +31,113 @@ object UpdateManager {
 
             try {
                 val connection =
-                    URL(RELEASES_API).openConnection() as HttpURLConnection
+                    URL(UPDATE_URL).openConnection() as HttpURLConnection
+
+                val updateData: JSONObject
 
                 try {
                     connection.requestMethod = "GET"
                     connection.connectTimeout = 15000
                     connection.readTimeout = 15000
-
                     connection.setRequestProperty(
                         "Accept",
-                        "application/vnd.github+json"
+                        "application/json"
                     )
 
                     val responseCode = connection.responseCode
 
                     if (responseCode !in 200..299) {
-                        throw Exception("Unable to check GitHub releases.")
+                        throw Exception(
+                            "Update server error: $responseCode"
+                        )
                     }
 
                     val response = connection.inputStream
                         .bufferedReader()
                         .use { it.readText() }
 
-                    val release = JSONObject(response)
-
-                    val latestVersion =
-                        release.optString("tag_name", "")
-
-                    val releaseName =
-                        release.optString("name", "New Version")
-
-                    val releaseNotes =
-                        release.optString(
-                            "body",
-                            "No release notes available."
-                        )
-
-                    if (latestVersion.isBlank()) {
-                        throw Exception("Release version not found.")
-                    }
-
-                    val currentVersion =
-                        context.packageManager
-                            .getPackageInfo(
-                                context.packageName,
-                                0
-                            ).versionName ?: "0.0.0"
-
-                    val updateAvailable =
-                        compareVersions(
-                            latestVersion,
-                            currentVersion
-                        ) > 0
-
-                    withContext(Dispatchers.Main) {
-
-                        if (updateAvailable) {
-                            AlertDialog.Builder(context)
-                                .setTitle("Update Available")
-                                .setMessage(
-                                    "$releaseName\n\n" +
-                                    "Installed: $currentVersion\n" +
-                                    "Latest: $latestVersion\n\n" +
-                                    releaseNotes
-                                )
-                                .setPositiveButton("Download") { _, _ ->
-                                    openReleasePage(context)
-                                }
-                                .setNegativeButton("Later", null)
-                                .show()
-                        } else {
-                            AlertDialog.Builder(context)
-                                .setTitle("You're Up to Date")
-                                .setMessage(
-                                    "Installed version: $currentVersion\n" +
-                                    "Latest version: $latestVersion"
-                                )
-                                .setPositiveButton("OK", null)
-                                .show()
-                        }
-                    }
+                    updateData = JSONObject(response)
 
                 } finally {
                     connection.disconnect()
+                }
+
+                val latestVersionCode =
+                    updateData.optInt("versionCode", -1)
+
+                val latestVersionName =
+                    updateData.optString("versionName", "")
+
+                val changelog =
+                    updateData.optString(
+                        "changelog",
+                        "No changelog available."
+                    )
+
+                val apkUrl =
+                    updateData.optString("apkUrl", "")
+
+                if (latestVersionCode <= 0 ||
+                    latestVersionName.isBlank()
+                ) {
+                    throw Exception("Invalid update information.")
+                }
+
+                if (!apkUrl.startsWith("https://")) {
+                    throw Exception("Invalid APK download URL.")
+                }
+
+                val currentVersionCode =
+                    BuildConfig.VERSION_CODE
+
+                val currentVersionName =
+                    BuildConfig.VERSION_NAME
+
+                withContext(Dispatchers.Main) {
+
+                    if (latestVersionCode > currentVersionCode) {
+
+                        AlertDialog.Builder(context)
+                            .setTitle("Update Available")
+                            .setMessage(
+                                "A new version of ONE PIECE AI is available.\n\n" +
+                                "Installed: $currentVersionName\n" +
+                                "Latest: $latestVersionName\n\n" +
+                                "What's New:\n$changelog"
+                            )
+                            .setPositiveButton("Download") { _, _ ->
+
+                                try {
+                                    val intent = Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse(apkUrl)
+                                    )
+
+                                    context.startActivity(intent)
+
+                                } catch (_: Exception) {
+                                    Toast.makeText(
+                                        context,
+                                        "Unable to open download link.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                            .setNegativeButton("Later", null)
+                            .show()
+
+                    } else {
+
+                        AlertDialog.Builder(context)
+                            .setTitle("You're Up to Date")
+                            .setMessage(
+                                "Installed version: $currentVersionName\n" +
+                                "Latest version: $latestVersionName\n\n" +
+                                "You are using the latest version."
+                            )
+                            .setPositiveButton("OK", null)
+                            .show()
+                    }
                 }
 
             } catch (e: Exception) {
@@ -133,47 +151,5 @@ object UpdateManager {
                 }
             }
         }
-    }
-
-    private fun compareVersions(
-        latest: String,
-        current: String
-    ): Int {
-
-        val latestParts = latest
-            .removePrefix("v")
-            .split(".")
-            .map { it.toIntOrNull() ?: 0 }
-
-        val currentParts = current
-            .removePrefix("v")
-            .split(".")
-            .map { it.toIntOrNull() ?: 0 }
-
-        val maxLength = maxOf(
-            latestParts.size,
-            currentParts.size
-        )
-
-        for (i in 0 until maxLength) {
-
-            val latestNumber = latestParts.getOrElse(i) { 0 }
-            val currentNumber = currentParts.getOrElse(i) { 0 }
-
-            if (latestNumber > currentNumber) return 1
-            if (latestNumber < currentNumber) return -1
-        }
-
-        return 0
-    }
-
-    private fun openReleasePage(context: Context) {
-
-        val intent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse(RELEASES_PAGE)
-        )
-
-        context.startActivity(intent)
     }
 }
