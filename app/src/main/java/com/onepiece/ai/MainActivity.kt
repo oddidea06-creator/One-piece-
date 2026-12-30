@@ -1,3 +1,4 @@
+
 package com.onepiece.ai
 
 import android.content.Intent
@@ -59,7 +60,6 @@ class MainActivity : ComponentActivity() {
 
     private var updateUiState by mutableStateOf<UpdateUiState?>(null)
     private var connectedApiKey by mutableStateOf<String?>(null)
-    private var isConnecting by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,52 +69,28 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val currentKey = connectedApiKey
-            val connecting = isConnecting
 
             if (currentKey.isNullOrBlank()) {
 
                 GeminiKeyLoginScreen(
                     onConnect = { enteredKey ->
 
-                        if (!isConnecting) {
-                            isConnecting = true
+                        val cleanKey = enteredKey.trim()
 
-                            lifecycleScope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    GeminiApi.generateReply(
-                                        enteredKey,
-                                        listOf(
-                                            ChatMessage(
-                                                text = "Reply with exactly: OK",
-                                                isUser = true
-                                            )
-                                        )
-                                    )
-                                }
+                        if (cleanKey.isNotBlank()) {
 
-                                isConnecting = false
+                            // Save the API key without sending a test request.
+                            preferences.edit()
+                                .putString("gemini_api_key", cleanKey)
+                                .apply()
 
-                                if (result.startsWith("Error:")) {
-                                    Toast.makeText(
-                                        this@MainActivity,
-                                        "Connection failed: ${result.removePrefix("Error:").trim()}",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                } else {
-                                    // Save the API key permanently on this device.
-                                    preferences.edit()
-                                        .putString("gemini_api_key", enteredKey.trim())
-                                        .apply()
+                            connectedApiKey = cleanKey
 
-                                    connectedApiKey = enteredKey.trim()
-
-                                    Toast.makeText(
-                                        this@MainActivity,
-                                        "Gemini connected successfully!",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            }
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Gemini API key saved. Send a message to test it.",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                 )
@@ -145,8 +121,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Remove the saved API key only if the app's data is cleared
-    // or the app is reinstalled. It is not requested on every launch.
+    // The saved API key remains on this device.
 
     private fun checkForUpdate() {
         updateUiState = UpdateUiState(
@@ -359,8 +334,43 @@ fun OnePieceApp(
     var messageInput by remember { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
     var chatError by remember { mutableStateOf<String?>(null) }
+    var lastFailedConversation by remember {
+        mutableStateOf<List<ChatMessage>?>(null)
+    }
 
+    val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+
+    fun sendConversation(conversation: List<ChatMessage>) {
+        if (isSending) return
+
+        isSending = true
+        chatError = null
+
+        scope.launch {
+            try {
+                val answer = onSendMessage(conversation)
+
+                if (answer.startsWith("Error:")) {
+                    chatError = answer
+                    lastFailedConversation = conversation
+                } else {
+                    messages.add(
+                        ChatMessage(
+                            text = answer,
+                            isUser = false
+                        )
+                    )
+                    lastFailedConversation = null
+                }
+            } catch (e: Exception) {
+                chatError = "Something went wrong: ${e.message ?: "Please try again."}"
+                lastFailedConversation = conversation
+            } finally {
+                isSending = false
+            }
+        }
+    }
 
     LaunchedEffect(messages.size, isSending) {
         scrollState.animateScrollTo(scrollState.maxValue)
@@ -535,6 +545,7 @@ fun OnePieceApp(
                             if (!isSending) {
                                 messages.clear()
                                 chatError = null
+                                lastFailedConversation = null
                             }
                         },
                         enabled = !isSending
@@ -639,6 +650,24 @@ fun OnePieceApp(
                         fontSize = 12.sp,
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
+
+                    if (lastFailedConversation != null) {
+                        TextButton(
+                            onClick = {
+                                val retryConversation = lastFailedConversation
+                                if (retryConversation != null && !isSending) {
+                                    sendConversation(retryConversation)
+                                }
+                            },
+                            enabled = !isSending
+                        ) {
+                            Text(
+                                text = "RETRY",
+                                color = purple,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -685,34 +714,10 @@ fun OnePieceApp(
                             )
 
                             messageInput = ""
-                            isSending = true
                             chatError = null
 
                             val conversationSnapshot = messages.toList()
-
-                            kotlinx.coroutines.MainScope().launch {
-                                try {
-                                    val answer = onSendMessage(
-                                        conversationSnapshot
-                                    )
-
-                                    if (answer.startsWith("Error:")) {
-                                        chatError = answer
-                                    } else {
-                                        messages.add(
-                                            ChatMessage(
-                                                text = answer,
-                                                isUser = false
-                                            )
-                                        )
-                                    }
-                                } catch (e: Exception) {
-                                    chatError =
-                                        "Something went wrong: ${e.message}"
-                                } finally {
-                                    isSending = false
-                                }
-                            }
+                            sendConversation(conversationSnapshot)
                         }
                     },
                     modifier = Modifier
