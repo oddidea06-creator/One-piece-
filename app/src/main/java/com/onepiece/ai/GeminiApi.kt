@@ -15,17 +15,15 @@ object GeminiApi {
 
     fun generateReply(
         apiKey: String,
-        prompt: String,
-        history: List<ChatMessage>,
-        onChunk: (String) -> Unit
+        history: List<ChatMessage>
     ): String {
 
         require(apiKey.isNotBlank()) {
             "Gemini API key is missing. Please add your API key in Settings."
         }
 
-        require(prompt.isNotBlank()) {
-            "Message cannot be empty."
+        require(history.isNotEmpty()) {
+            "Message history is empty."
         }
 
         var connection: HttpURLConnection? = null
@@ -61,36 +59,29 @@ object GeminiApi {
             val contents = JSONArray()
 
             for (message in history) {
-                val text = message.content.trim()
+                if (message.text.isBlank()) continue
 
-                if (text.isEmpty()) continue
-
-                val role = when (message.role.lowercase()) {
-                    "user" -> "user"
-                    "model", "assistant" -> "model"
-                    else -> continue
+                val role = if (message.isUser) {
+                    "user"
+                } else {
+                    "model"
                 }
-
-                val part = JSONObject()
-                    .put("text", text)
 
                 val content = JSONObject()
                     .put("role", role)
-                    .put("parts", JSONArray().put(part))
+                    .put(
+                        "parts",
+                        JSONArray().put(
+                            JSONObject().put("text", message.text)
+                        )
+                    )
 
                 contents.put(content)
             }
 
-            contents.put(
-                JSONObject()
-                    .put("role", "user")
-                    .put(
-                        "parts",
-                        JSONArray().put(
-                            JSONObject().put("text", prompt)
-                        )
-                    )
-            )
+            if (contents.length() == 0) {
+                throw Exception("No valid messages to send.")
+            }
 
             val requestBody = JSONObject()
                 .put("contents", contents)
@@ -116,7 +107,7 @@ object GeminiApi {
 
             val response = try {
                 JSONObject(responseText)
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 throw Exception(
                     "Invalid response from Gemini. Please try again."
                 )
@@ -172,9 +163,7 @@ object GeminiApi {
                 ?.optJSONArray("parts")
 
             if (parts == null || parts.length() == 0) {
-                throw Exception(
-                    "Gemini did not return any text."
-                )
+                throw Exception("Gemini did not return any text.")
             }
 
             val reply = StringBuilder()
@@ -194,12 +183,8 @@ object GeminiApi {
             val finalReply = reply.toString().trim()
 
             if (finalReply.isBlank()) {
-                throw Exception(
-                    "Gemini returned an empty message."
-                )
+                throw Exception("Gemini returned an empty message.")
             }
-
-            onChunk(finalReply)
 
             return finalReply
 
