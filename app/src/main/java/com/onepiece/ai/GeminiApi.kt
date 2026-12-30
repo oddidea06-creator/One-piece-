@@ -1,6 +1,7 @@
 
 package com.onepiece.ai
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -9,13 +10,43 @@ object GeminiApi {
 
     private const val MODEL = "gemini-3.8-flash"
 
+    private const val SYSTEM_INSTRUCTION = """
+You are ONE PIECE AI, an intelligent, helpful and natural conversational AI assistant.
+
+Your goals:
+1. Understand the user's complete conversation, not just the latest message.
+2. Use previous messages to understand context and follow-up questions.
+3. Give accurate, useful, clear and well-structured answers.
+4. Respond in the same language as the user. Understand Hindi, Urdu, Hinglish and English.
+5. Explain difficult topics in simple language when needed.
+6. For coding tasks, provide complete, practical and technically correct code.
+7. Never pretend that you searched the internet, opened a file, ran code or verified something when you did not.
+8. If you are uncertain, say so honestly.
+9. Ask a clarification question only when it is genuinely necessary.
+10. Avoid unnecessary repetition and generic introductions.
+11. Be friendly, conversational and natural.
+12. Follow the user's requested format and level of detail.
+
+You are the AI assistant inside the ONE PIECE AI application.
+"""
+
     fun generateReply(
         apiKey: String,
-        prompt: String
+        history: List<ChatMessage>
     ): String {
+
         var connection: HttpURLConnection? = null
 
         return try {
+
+            if (apiKey.isBlank()) {
+                throw Exception("API key is missing.")
+            }
+
+            if (history.isEmpty()) {
+                throw Exception("There is no message to send.")
+            }
+
             val url = URL(
                 "https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent"
             )
@@ -23,25 +54,62 @@ object GeminiApi {
             connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 20000
-                readTimeout = 60000
+                readTimeout = 90000
                 doOutput = true
+
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("x-goog-api-key", apiKey)
             }
 
-            val requestBody = JSONObject().apply {
-                put(
-                    "contents",
-                    org.json.JSONArray().put(
+            val contents = JSONArray()
+
+            history.forEach { message ->
+
+                val text = message.text.trim()
+
+                if (text.isNotEmpty()) {
+                    contents.put(
                         JSONObject().apply {
                             put(
+                                "role",
+                                if (message.isUser) "user" else "model"
+                            )
+
+                            put(
                                 "parts",
-                                org.json.JSONArray().put(
-                                    JSONObject().put("text", prompt)
+                                JSONArray().put(
+                                    JSONObject().put("text", text)
                                 )
                             )
                         }
                     )
+                }
+            }
+
+            val requestBody = JSONObject().apply {
+
+                put(
+                    "systemInstruction",
+                    JSONObject().put(
+                        "parts",
+                        JSONArray().put(
+                            JSONObject().put(
+                                "text",
+                                SYSTEM_INSTRUCTION
+                            )
+                        )
+                    )
+                )
+
+                put("contents", contents)
+
+                put(
+                    "generationConfig",
+                    JSONObject().apply {
+                        put("temperature", 0.7)
+                        put("topP", 0.95)
+                        put("maxOutputTokens", 8192)
+                    }
                 )
             }
 
@@ -52,53 +120,74 @@ object GeminiApi {
             }
 
             val statusCode = connection.responseCode
-            val stream = if (statusCode in 200..299) {
+
+            val responseStream = if (statusCode in 200..299) {
                 connection.inputStream
             } else {
                 connection.errorStream
             }
 
-            val responseText = stream?.bufferedReader()?.use {
+            val responseText = responseStream?.bufferedReader()?.use {
                 it.readText()
             } ?: ""
 
             if (statusCode !in 200..299) {
-                val message = try {
+
+                val errorMessage = try {
                     JSONObject(responseText)
                         .getJSONObject("error")
-                        .optString("message", "Gemini API error")
+                        .optString("message", "Unknown API error")
                 } catch (_: Exception) {
-                    "Gemini API error: HTTP $statusCode"
+                    "HTTP $statusCode"
                 }
 
-                throw Exception(message)
+                throw Exception(errorMessage)
             }
 
             val responseJson = JSONObject(responseText)
+
             val candidates = responseJson.optJSONArray("candidates")
-                ?: throw Exception("Gemini returned no response.")
+                ?: throw Exception("Gemini returned no candidates.")
 
             if (candidates.length() == 0) {
                 throw Exception("Gemini returned an empty response.")
             }
 
-            val parts = candidates
-                .getJSONObject(0)
-                .getJSONObject("content")
-                .getJSONArray("parts")
+            val candidate = candidates.getJSONObject(0)
+
+            val content = candidate.optJSONObject("content")
+                ?: throw Exception(
+                    "Gemini did not return readable content."
+                )
+
+            val parts = content.optJSONArray("parts")
+                ?: throw Exception("Gemini returned no text parts.")
 
             val answer = StringBuilder()
 
             for (i in 0 until parts.length()) {
-                answer.append(parts.getJSONObject(i).optString("text"))
+                val part = parts.optJSONObject(i)
+                val text = part?.optString("text", "").orEmpty()
+
+                if (text.isNotBlank()) {
+                    if (answer.isNotEmpty()) answer.append("\n")
+                    answer.append(text)
+                }
             }
 
-            answer.toString().ifBlank {
-                "Gemini returned an empty response."
+            answer.toString().trim().ifBlank {
+                val reason = candidate.optString(
+                    "finishReason",
+                    "UNKNOWN"
+                )
+
+                "Gemini could not produce a text answer. Reason: $reason"
             }
 
         } catch (e: Exception) {
+
             "Error: ${e.message ?: "Unable to connect to Gemini"}"
+
         } finally {
             connection?.disconnect()
         }
