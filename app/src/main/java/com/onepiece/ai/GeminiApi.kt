@@ -1,12 +1,8 @@
 
 package com.onepiece.ai
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -17,54 +13,84 @@ object GeminiApi {
     private const val BASE_URL =
         "https://generativelanguage.googleapis.com/v1beta/models/"
 
-    suspend fun generateReply(
+    fun generateReply(
         apiKey: String,
+        prompt: String,
         history: List<ChatMessage>,
-        onChunk: (String) -> Unit = {}
-    ): String = withContext(Dispatchers.IO) {
+        onChunk: (String) -> Unit
+    ): String {
 
-        if (apiKey.isBlank()) {
-            throw Exception("Gemini API key is missing.")
+        require(apiKey.isNotBlank()) {
+            "Gemini API key is missing. Please add your API key in Settings."
         }
 
-        if (history.isEmpty()) {
-            throw Exception("Please enter a message first.")
+        require(prompt.isNotBlank()) {
+            "Message cannot be empty."
         }
 
-        val url = URL("$BASE_URL$MODEL_NAME:generateContent")
-        val connection = url.openConnection() as HttpURLConnection
+        var connection: HttpURLConnection? = null
 
         try {
+            val url = URL(
+                BASE_URL + MODEL_NAME + ":generateContent"
+            )
+
+            connection = url.openConnection() as HttpURLConnection
+
             connection.requestMethod = "POST"
             connection.connectTimeout = 20000
             connection.readTimeout = 60000
             connection.doOutput = true
+            connection.doInput = true
 
             connection.setRequestProperty(
                 "Content-Type",
+                "application/json; charset=UTF-8"
+            )
+
+            connection.setRequestProperty(
+                "Accept",
                 "application/json"
             )
+
             connection.setRequestProperty(
                 "x-goog-api-key",
-                apiKey
+                apiKey.trim()
             )
 
             val contents = JSONArray()
 
-            history.forEach { message ->
-                val parts = JSONArray().put(
-                    JSONObject().put("text", message.text)
-                )
+            for (message in history) {
+                val text = message.content.trim()
 
-                contents.put(
-                    JSONObject()
-                        .put(
-                            "role",
-                            if (message.isUser) "user" else "model"
-                        )
-                        .put("parts", parts)
-                )
+                if (text.isEmpty()) continue
+
+                val role = when (message.role.lowercase()) {
+                    "user" -> "user"
+                    "model", "assistant" -> "model"
+                    else -> continue
+                }
+
+                val part = JSONObject()
+                    .put("text", text)
+
+                val content = JSONObject()
+                    .put("role", role)
+                    .put("parts", JSONArray().put(part))
+
+                contents.put(content)
             }
+
+            contents.put(
+                JSONObject()
+                    .put("role", "user")
+                    .put(
+                        "parts",
+                        JSONArray().put(
+                            JSONObject().put("text", prompt)
+                        )
+                    )
+            )
 
             val requestBody = JSONObject()
                 .put("contents", contents)
@@ -73,83 +99,117 @@ object GeminiApi {
                 output.write(
                     requestBody.toString().toByteArray(Charsets.UTF_8)
                 )
+                output.flush()
             }
 
             val responseCode = connection.responseCode
 
-            val responseStream = if (responseCode in 200..299) {
-                connection.inputStream
+            val responseText = if (responseCode in 200..299) {
+                connection.inputStream.bufferedReader().use {
+                    it.readText()
+                }
             } else {
-                connection.errorStream
+                connection.errorStream?.bufferedReader()?.use {
+                    it.readText()
+                } ?: ""
             }
 
-            val responseText = responseStream?.use { stream ->
-                BufferedReader(
-                    InputStreamReader(stream, Charsets.UTF_8)
-                ).use { it.readText() }
-            }.orEmpty()
+            val response = try {
+                JSONObject(responseText)
+            } catch (e: Exception) {
+                throw Exception(
+                    "Invalid response from Gemini. Please try again."
+                )
+            }
 
             if (responseCode !in 200..299) {
-                val errorMessage = try {
-                    JSONObject(responseText)
-                        .getJSONObject("error")
-                        .optString("message", "Unknown API error")
-                } catch (_: Exception) {
-                    "Gemini API request failed."
+                val errorMessage = response
+                    .optJSONObject("error")
+                    ?.optString("message")
+                    ?.takeIf { it.isNotBlank() }
+
+                throw Exception(
+                    errorMessage ?: "Gemini API error: HTTP $responseCode"
+                )
+            }
+
+            val candidates = response.optJSONArray("candidates")
+
+            if (candidates == null || candidates.length() == 0) {
+                val blockReason = response
+                    .optJSONObject("promptFeedback")
+                    ?.optString("blockReason")
+
+                if (!blockReason.isNullOrBlank()) {
+                    throw Exception(
+                        "Gemini blocked this prompt: $blockReason"
+                    )
                 }
 
                 throw Exception(
-                    "Gemini Error ($responseCode): $errorMessage"
+                    "Gemini returned an empty response. Please try again."
                 )
             }
 
-            val responseJson = JSONObject(responseText)
+            val candidate = candidates.optJSONObject(0)
+                ?: throw Exception("Invalid Gemini response.")
 
-            val candidates = responseJson.optJSONArray("candidates")
-                ?: throw Exception("Gemini returned no response.")
+            val finishReason = candidate.optString("finishReason")
 
-            if (candidates.length() == 0) {
-                throw Exception("Gemini returned an empty response.")
-            }
-
-            val candidate = candidates.getJSONObject(0)
-            val finishReason = candidate.optString("finishReason", "")
-
-            if (finishReason == "SAFETY") {
+            if (
+                finishReason == "SAFETY" ||
+                finishReason == "RECITATION" ||
+                finishReason == "BLOCKLIST" ||
+                finishReason == "PROHIBITED_CONTENT"
+            ) {
                 throw Exception(
-                    "Gemini blocked this response for safety reasons. Try another prompt."
+                    "Gemini could not answer because the response was blocked: $finishReason"
                 )
             }
 
-            val responseParts = candidate
+            val parts = candidate
                 .optJSONObject("content")
                 ?.optJSONArray("parts")
-                ?: throw Exception(
-                    "Gemini returned no text. Finish reason: $finishReason"
+
+            if (parts == null || parts.length() == 0) {
+                throw Exception(
+                    "Gemini did not return any text."
                 )
+            }
 
-            val replyBuilder = StringBuilder()
+            val reply = StringBuilder()
 
-            for (i in 0 until responseParts.length()) {
-                val part = responseParts.getJSONObject(i)
+            for (i in 0 until parts.length()) {
+                val part = parts.optJSONObject(i) ?: continue
                 val text = part.optString("text", "")
 
                 if (text.isNotBlank()) {
-                    replyBuilder.append(text)
+                    if (reply.isNotEmpty()) {
+                        reply.append("\n")
+                    }
+                    reply.append(text)
                 }
             }
 
-            val reply = replyBuilder.toString().trim()
+            val finalReply = reply.toString().trim()
 
-            if (reply.isBlank()) {
-                throw Exception("Gemini returned an empty response.")
+            if (finalReply.isBlank()) {
+                throw Exception(
+                    "Gemini returned an empty message."
+                )
             }
 
-            onChunk(reply)
-            reply
+            onChunk(finalReply)
 
+            return finalReply
+
+        } catch (e: Exception) {
+            throw Exception(
+                e.message ?: "Unable to connect to Gemini. Please try again.",
+                e
+            )
         } finally {
-            connection.disconnect()
+            connection?.disconnect()
         }
     }
 }
