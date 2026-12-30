@@ -1,47 +1,61 @@
 
 package com.onepiece.ai
 
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
-import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.UUID
+
+// --------------------------------------------------
+// ONE PIECE AI - DATA MODELS
+// --------------------------------------------------
 
 data class ChatMessage(
     val text: String,
@@ -49,1006 +63,1137 @@ data class ChatMessage(
 )
 
 data class UpdateUiState(
-    val versionName: String = "",
-    val changelog: String = "",
-    val downloading: Boolean = false,
+    val isChecking: Boolean = false,
+    val isDownloading: Boolean = false,
     val progress: Int = 0,
-    val error: String? = null
+    val message: String = "",
+    val error: String? = null,
+    val apkFile: File? = null
 )
+
+// --------------------------------------------------
+// MAIN ACTIVITY
+// --------------------------------------------------
 
 class MainActivity : ComponentActivity() {
 
-    private val updateInfoUrl =
-        "https://raw.githubusercontent.com/oddidea06-creator/One-piece-/main/update.json"
+    private val preferencesName = "one_piece_settings"
+    private val apiKeyPreference = "gemini_api_key"
 
-    private val preferences by lazy {
-        getSharedPreferences("one_piece_settings", MODE_PRIVATE)
-    }
+    private var savedApiKey by mutableStateOf("")
 
-    private var apkFile: File? = null
-    private var pendingApkUrl: String? = null
-
-    private var updateUiState by mutableStateOf<UpdateUiState?>(null)
-    private var connectedApiKey by mutableStateOf<String?>(null)
+    private val installPermissionLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) {
+            checkInstallPermission()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        connectedApiKey = preferences.getString("gemini_api_key", null)
+        savedApiKey = loadApiKey()
 
         setContent {
-            val currentKey = connectedApiKey
-
-            if (currentKey.isNullOrBlank()) {
-                GeminiKeyLoginScreen(
-                    onConnect = { enteredKey ->
-                        val cleanKey = enteredKey.trim()
-
-                        if (cleanKey.isNotBlank()) {
-                            preferences.edit()
-                                .putString("gemini_api_key", cleanKey)
-                                .apply()
-
-                            connectedApiKey = cleanKey
-
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Gemini API key saved.",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                )
-            } else {
+            OnePieceTheme {
                 OnePieceApp(
-                    onUpdateClick = { checkForUpdate() },
-                    updateState = updateUiState,
-                    onConfirmUpdate = { startApkDownload() },
-                    onDismissUpdate = { updateUiState = null },
-                    onSendMessage = { conversation, onChunk ->
-                        withContext(Dispatchers.IO) {
-                            GeminiApi.generateReply(
-                                currentKey,
-                                conversation,
-                                onChunk
-                            )
-                        }
+                    apiKey = savedApiKey,
+                    onApiKeySaved = { key ->
+                        saveApiKey(key)
+                    },
+                    onUpdateClick = {
+                        startUpdateCheck()
                     }
                 )
             }
         }
     }
 
-    private fun checkForUpdate() {
-        updateUiState = UpdateUiState(
-            downloading = true,
-            changelog = "Checking for updates..."
-        )
+    // --------------------------------------------------
+    // API KEY STORAGE
+    // --------------------------------------------------
 
-        lifecycleScope.launch {
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    val connection =
-                        URL(updateInfoUrl).openConnection() as HttpURLConnection
-
-                    connection.connectTimeout = 15000
-                    connection.readTimeout = 15000
-
-                    try {
-                        val json = connection.inputStream
-                            .bufferedReader()
-                            .use { it.readText() }
-
-                        JSONObject(json)
-                    } finally {
-                        connection.disconnect()
-                    }
-                }
-
-                val latestVersion = result.getInt("versionCode")
-                val versionName = result.optString(
-                    "versionName",
-                    latestVersion.toString()
-                )
-                val changelog = result.optString(
-                    "changelog",
-                    "Performance improvements."
-                )
-                val apkUrl = result.getString("apkUrl")
-
-                if (latestVersion > BuildConfig.VERSION_CODE) {
-                    pendingApkUrl = apkUrl
-
-                    updateUiState = UpdateUiState(
-                        versionName = versionName,
-                        changelog = changelog
-                    )
-                } else {
-                    updateUiState = null
-
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Your app is already up to date.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-
-            } catch (e: Exception) {
-                updateUiState = UpdateUiState(
-                    error = "Update check failed: ${e.message}"
-                )
-            }
-        }
+    private fun loadApiKey(): String {
+        return getSharedPreferences(
+            preferencesName,
+            Context.MODE_PRIVATE
+        ).getString(apiKeyPreference, "") ?: ""
     }
 
-    private fun startApkDownload() {
-        val url = pendingApkUrl ?: return
-        lifecycleScope.launch {
-            downloadApk(url)
-        }
+    private fun saveApiKey(key: String) {
+        val cleanKey = key.trim()
+
+        getSharedPreferences(
+            preferencesName,
+            Context.MODE_PRIVATE
+        ).edit()
+            .putString(apiKeyPreference, cleanKey)
+            .apply()
+
+        savedApiKey = cleanKey
     }
 
-    private suspend fun downloadApk(apkUrl: String) {
-        updateUiState = UpdateUiState(
-            downloading = true,
-            progress = 0
-        )
+    // --------------------------------------------------
+    // UPDATE SYSTEM ENTRY POINT
+    // --------------------------------------------------
 
-        try {
-            val file = withContext(Dispatchers.IO) {
-                val connection =
-                    URL(apkUrl).openConnection() as HttpURLConnection
-
-                connection.connectTimeout = 20000
-                connection.readTimeout = 30000
-
-                try {
-                    val directory = getExternalFilesDir(
-                        Environment.DIRECTORY_DOWNLOADS
-                    ) ?: filesDir
-
-                    val outputFile = File(
-                        directory,
-                        "one-piece-ai-update.apk"
-                    )
-
-                    val totalBytes = connection.contentLengthLong
-
-                    connection.inputStream.use { input ->
-                        outputFile.outputStream().use { output ->
-                            val buffer = ByteArray(8192)
-                            var downloaded = 0L
-
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-
-                                output.write(buffer, 0, count)
-                                downloaded += count
-
-                                val percent = if (totalBytes > 0) {
-                                    ((downloaded * 100) / totalBytes).toInt()
-                                } else {
-                                    0
-                                }
-
-                                withContext(Dispatchers.Main) {
-                                    updateUiState = UpdateUiState(
-                                        downloading = true,
-                                        progress = percent
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    outputFile
-                } finally {
-                    connection.disconnect()
-                }
-            }
-
-            apkFile = file
-            updateUiState = null
-            installApk()
-
-        } catch (e: Exception) {
-            updateUiState = UpdateUiState(
-                error = "Download failed: ${e.message}"
-            )
-        }
+    private fun startUpdateCheck() {
+        // Update implementation will be added in Part 4.
+        // This method is intentionally kept inside MainActivity.
     }
 
-    private fun installApk() {
-        val file = apkFile ?: return
-
-        if (
-            android.os.Build.VERSION.SDK_INT >= 26 &&
-            !packageManager.canRequestPackageInstalls()
-        ) {
-            startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:$packageName")
-                )
-            )
-
-            Toast.makeText(
-                this,
-                "Allow installs from this app, then return.",
-                Toast.LENGTH_LONG
-            ).show()
-
-            return
-        }
-
-        try {
-            val apkUri = FileProvider.getUriForFile(
-                this,
-                "$packageName.provider",
-                file
-            )
-
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(
-                    apkUri,
-                    "application/vnd.android.package-archive"
-                )
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-
-            startActivity(intent)
-
-        } catch (e: Exception) {
-            updateUiState = UpdateUiState(
-                error = "Installer error: ${e.message}"
-            )
-        }
+    private fun checkInstallPermission() {
+        // Installer permission handling will be added in Part 4.
     }
 }
 
-private val AppBlack = Color(0xFF000000)
-private val AppSurface = Color(0xFF171717)
-private val AppText = Color(0xFFF5F5F5)
-private val AppMuted = Color(0xFF999999)
-private val AppBorder = Color(0xFF303030)
+// --------------------------------------------------
+// CHAT ENGINE AND HISTORY
+// PART 2
+// --------------------------------------------------
 
 @Composable
-private fun OnePieceApp(
-    onUpdateClick: () -> Unit,
-    updateState: UpdateUiState?,
-    onConfirmUpdate: () -> Unit,
-    onDismissUpdate: () -> Unit,
-    onSendMessage: suspend (
-        List<ChatMessage>,
-        (String) -> Unit
-    ) -> String
+fun OnePieceApp(
+    apiKey: String,
+    onApiKeySaved: (String) -> Unit,
+    onUpdateClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
 
-    var chats by remember {
-        mutableStateOf(ChatStorage.getChats(context))
+    var currentApiKey by remember(apiKey) {
+        mutableStateOf(apiKey)
     }
 
-    var activeChatId by remember {
-        mutableStateOf(chats.firstOrNull()?.id ?: UUID.randomUUID().toString())
+    var showLogin by remember {
+        mutableStateOf(apiKey.isBlank())
     }
 
-    var messages by remember {
+    val messages = remember {
         mutableStateListOf<ChatMessage>()
     }
 
-    var inputText by remember { mutableStateOf("") }
-    var isSending by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(false) }
-    var showDeleteDialog by remember { mutableStateOf<String?>(null) }
+    var chatId by remember {
+        mutableStateOf(UUID.randomUUID().toString())
+    }
 
-    var requestJob by remember { mutableStateOf<Job?>(null) }
+    var chatTitle by remember {
+        mutableStateOf("New Chat")
+    }
+
+    var isGenerating by remember {
+        mutableStateOf(false)
+    }
+
+    var inputText by remember {
+        mutableStateOf("")
+    }
+
+    var showHistory by remember {
+        mutableStateOf(false)
+    }
+
+    var errorMessage by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var generationJob by remember {
+        mutableStateOf<Job?>(null)
+    }
+
+    var savedChats by remember {
+        mutableStateOf(ChatStorage.getChats(context))
+    }
 
     fun saveCurrentChat() {
         if (messages.isEmpty()) return
 
-        val firstMessage = messages.firstOrNull { it.isUser }?.text
-            ?: "New Chat"
-
-        val title = firstMessage
-            .replace("\n", " ")
-            .trim()
-            .let {
-                if (it.length > 35) it.take(35) + "..." else it
-            }
-
         val session = ChatSession(
-            id = activeChatId,
-            title = title,
+            id = chatId,
+            title = chatTitle,
             messages = messages.toList(),
             updatedAt = System.currentTimeMillis()
         )
 
-        val updated = chats
-            .filterNot { it.id == activeChatId }
-            .toMutableList()
-
-        updated.add(0, session)
-
-        chats = updated
-        ChatStorage.saveChats(context, chats)
+        ChatStorage.saveChat(context, session)
+        savedChats = ChatStorage.getChats(context)
     }
 
     fun createNewChat() {
-        if (isSending) return
+        if (isGenerating) return
 
         saveCurrentChat()
 
-        activeChatId = UUID.randomUUID().toString()
         messages.clear()
+        chatId = UUID.randomUUID().toString()
+        chatTitle = "New Chat"
         inputText = ""
+        errorMessage = null
         showHistory = false
     }
 
-    fun openChat(chat: ChatSession) {
-        if (isSending) return
+    fun openChat(session: ChatSession) {
+        if (isGenerating) return
 
-        saveCurrentChat()
-
-        activeChatId = chat.id
         messages.clear()
-        messages.addAll(chat.messages)
+        messages.addAll(session.messages)
 
+        chatId = session.id
+        chatTitle = session.title
         inputText = ""
+        errorMessage = null
         showHistory = false
     }
 
-    fun deleteChat(chatId: String) {
-        chats = chats.filterNot { it.id == chatId }
-        ChatStorage.deleteChat(context, chatId)
-        showDeleteDialog = null
+    fun deleteSavedChat(session: ChatSession) {
+        ChatStorage.deleteChat(context, session.id)
+        savedChats = ChatStorage.getChats(context)
 
-        if (activeChatId == chatId) {
-            activeChatId = UUID.randomUUID().toString()
+        if (chatId == session.id) {
             messages.clear()
+            chatId = UUID.randomUUID().toString()
+            chatTitle = "New Chat"
         }
     }
 
     fun sendMessage() {
-        val prompt = inputText.trim()
+        val question = inputText.trim()
 
-        if (prompt.isBlank() || isSending) return
+        if (question.isBlank()) return
+        if (isGenerating) return
+
+        if (currentApiKey.isBlank()) {
+            showLogin = true
+            return
+        }
 
         inputText = ""
-        keyboard?.hide()
+        errorMessage = null
 
-        messages.add(ChatMessage(prompt, true))
+        if (messages.isEmpty()) {
+            chatTitle = question
+                .replace("\n", " ")
+                .take(35)
+        }
 
-        val conversation = messages.toList()
-        val requestChatId = activeChatId
-        val responseIndex = messages.size
+        messages.add(
+            ChatMessage(
+                text = question,
+                isUser = true
+            )
+        )
 
-        messages.add(ChatMessage("", false))
-        isSending = true
+        val requestHistory = messages.toList()
+        val assistantIndex = messages.size
 
-        requestJob = scope.launch {
-            val channel = Channel<String>(Channel.UNLIMITED)
+        messages.add(
+            ChatMessage(
+                text = "",
+                isUser = false
+            )
+        )
 
-            val collector = launch {
-                for (chunk in channel) {
-                    if (activeChatId == requestChatId) {
-                        if (responseIndex < messages.size) {
-                            val old = messages[responseIndex]
-                            messages[responseIndex] =
-                                old.copy(text = old.text + chunk)
-                        }
-                    }
-                }
-            }
+        isGenerating = true
 
+        val requestChatId = chatId
+
+        generationJob = scope.launch {
             try {
-                val answer = onSendMessage(conversation) { chunk ->
-                    channel.trySend(chunk)
+                val result = withContext(Dispatchers.IO) {
+                    GeminiApi.generateReply(
+                        apiKey = currentApiKey,
+                        history = requestHistory,
+                        onChunk = { chunk ->
+                            // UI streaming is handled in Part 3.
+                        }
+                    )
                 }
 
-                channel.close()
-                collector.join()
-
-                if (activeChatId == requestChatId) {
-                    if (responseIndex < messages.size) {
-                        messages[responseIndex] =
-                            ChatMessage(answer, false)
-                    }
+                if (requestChatId == chatId &&
+                    assistantIndex < messages.size
+                ) {
+                    messages[assistantIndex] =
+                        ChatMessage(
+                            text = result,
+                            isUser = false
+                        )
 
                     saveCurrentChat()
                 }
+
+            } catch (e: CancellationException) {
+                throw e
 
             } catch (e: Exception) {
-                channel.close()
-                collector.join()
-
-                if (activeChatId == requestChatId) {
-                    if (responseIndex < messages.size) {
-                        val existing = messages[responseIndex].text
-
-                        messages[responseIndex] =
-                            ChatMessage(
-                                existing.ifBlank {
-                                    "Error: ${e.message ?: "Something went wrong."}"
-                                },
-                                false
-                            )
-                    }
-
-                    saveCurrentChat()
+                if (requestChatId == chatId &&
+                    assistantIndex < messages.size
+                ) {
+                    messages[assistantIndex] =
+                        ChatMessage(
+                            text = "Error: ${e.message ?: "Something went wrong."}",
+                            isUser = false
+                        )
                 }
 
             } finally {
-                channel.close()
-                isSending = false
-                requestJob = null
+                isGenerating = false
+                generationJob = null
             }
         }
     }
 
-    LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
-        if (messages.isNotEmpty()) {
-            listState.scrollToItem(messages.lastIndex)
-        }
-    }
+    // --------------------------------------------------
+    // MAIN SCREEN CONNECTION
+    // UI WILL BE ADDED IN PART 3
+    // --------------------------------------------------
 
-    LaunchedEffect(messages.size) {
-        saveCurrentChat()
+    if (showLogin) {
+        GeminiKeyLoginScreen(
+            onConnect = { key ->
+                currentApiKey = key
+                onApiKeySaved(key)
+                showLogin = false
+            }
+        )
+    } else {
+        OnePieceChatScreen(
+            messages = messages,
+            inputText = inputText,
+            isGenerating = isGenerating,
+            errorMessage = errorMessage,
+            showHistory = showHistory,
+            savedChats = savedChats,
+            chatTitle = chatTitle,
+            onInputChange = { inputText = it },
+            onSend = { sendMessage() },
+            onNewChat = { createNewChat() },
+            onHistoryClick = {
+                savedChats = ChatStorage.getChats(context)
+                showHistory = !showHistory
+            },
+            onHistoryClose = {
+                showHistory = false
+            },
+            onOpenChat = { openChat(it) },
+            onDeleteChat = { deleteSavedChat(it) },
+            onUpdateClick = onUpdateClick,
+            onChangeApiKey = {
+                if (!isGenerating) showLogin = true
+            }
+        )
     }
+}
+
+
+// --------------------------------------------------
+// CHAT SCREEN UI
+// PART 3
+// --------------------------------------------------
+
+private val AppBackground = Color(0xFF080A12)
+private val AppSurface = Color(0xFF121522)
+private val AppSurfaceLight = Color(0xFF1B2030)
+private val AppPurple = Color(0xFF9B70FF)
+private val AppText = Color(0xFFF4F1FF)
+private val AppMuted = Color(0xFFAAA5BA)
+private val AppGreen = Color(0xFF62D6A5)
+
+@Composable
+private fun OnePieceTheme(
+    content: @Composable () -> Unit
+) {
+    val colorScheme = darkColorScheme(
+        primary = AppPurple,
+        background = AppBackground,
+        surface = AppSurface,
+        onPrimary = Color.White,
+        onBackground = AppText,
+        onSurface = AppText
+    )
 
     MaterialTheme(
-        colorScheme = darkColorScheme(
-            background = AppBlack,
-            surface = AppSurface,
-            primary = Color.White,
-            onBackground = AppText,
-            onSurface = AppText
-        )
+        colorScheme = colorScheme,
+        content = content
+    )
+}
+
+@Composable
+private fun OnePieceChatScreen(
+    messages: List<ChatMessage>,
+    inputText: String,
+    isGenerating: Boolean,
+    errorMessage: String?,
+    showHistory: Boolean,
+    savedChats: List<ChatSession>,
+    chatTitle: String,
+    onInputChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onNewChat: () -> Unit,
+    onHistoryClick: () -> Unit,
+    onHistoryClose: () -> Unit,
+    onOpenChat: (ChatSession) -> Unit,
+    onDeleteChat: (ChatSession) -> Unit,
+    onUpdateClick: () -> Unit,
+    onChangeApiKey: () -> Unit
+) {
+    BackHandler(enabled = showHistory) {
+        onHistoryClose()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AppBackground)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(AppBlack)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize()
-            ) {
-                TopBar(
-                    onHistoryClick = {
-                        if (!isSending) showHistory = true
-                    },
-                    onNewChatClick = {
-                        createNewChat()
-                    }
+        ChatTopBar(
+            chatTitle = chatTitle,
+            onNewChat = onNewChat,
+            onHistoryClick = onHistoryClick,
+            onUpdateClick = onUpdateClick,
+            onChangeApiKey = onChangeApiKey
+        )
+
+        if (showHistory) {
+            ChatHistoryPanel(
+                chats = savedChats,
+                onOpenChat = onOpenChat,
+                onDeleteChat = onDeleteChat,
+                onClose = onHistoryClose
+            )
+        } else {
+            if (messages.isEmpty()) {
+                WelcomeScreen(
+                    modifier = Modifier.weight(1f)
                 )
-
-                if (messages.isEmpty()) {
-                    WelcomeScreen()
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 12.dp,
-                            bottom = 16.dp
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
-                    ) {
-                        items(
-                            items = messages,
-                            key = { message ->
-                                messages.indexOf(message).toString()
-                            }
-                        ) { message ->
-                            MessageBubble(
-                                message = message,
-                                onCopy = {
-                                    val clipboard =
-                                        context.getSystemService(
-                                            android.content.Context.CLIPBOARD_SERVICE
-                                        ) as android.content.ClipboardManager
-
-                                    clipboard.setPrimaryClip(
-                                        android.content.ClipData.newPlainText(
-                                            "ONE PIECE AI",
-                                            message.text
-                                        )
-                                    )
-
-                                    Toast.makeText(
-                                        context,
-                                        "Copied",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            )
-                        }
-
-                        if (isSending && messages.lastOrNull()?.text.isNullOrEmpty()) {
-                            item {
-                                Text(
-                                    "Thinking...",
-                                    color = AppMuted,
-                                    fontSize = 13.sp
-                                )
-                            }
-                        }
-                    }
-                }
-
-                MessageInput(
-                    text = inputText,
-                    onTextChange = { inputText = it },
-                    onSend = { sendMessage() },
-                    enabled = !isSending
+            } else {
+                MessageList(
+                    messages = messages,
+                    isGenerating = isGenerating,
+                    modifier = Modifier.weight(1f)
                 )
+            }
 
+            if (errorMessage != null) {
                 Text(
-                    text = "ONE PIECE AI • Version 1.8",
-                    color = AppMuted,
-                    fontSize = 10.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 7.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    text = errorMessage,
+                    color = Color(0xFFFF7777),
+                    modifier = Modifier.padding(
+                        horizontal = 16.dp,
+                        vertical = 6.dp
+                    ),
+                    fontSize = 13.sp
                 )
             }
 
-            if (showHistory) {
-                HistoryPanel(
-                    chats = chats,
-                    activeChatId = activeChatId,
-                    onClose = { showHistory = false },
-                    onNewChat = { createNewChat() },
-                    onOpenChat = { openChat(it) },
-                    onDeleteChat = { showDeleteDialog = it }
-                )
-            }
-
-            if (showDeleteDialog != null) {
-                AlertDialog(
-                    onDismissRequest = { showDeleteDialog = null },
-                    title = { Text("Delete chat?") },
-                    text = { Text("This chat will be permanently deleted.") },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                deleteChat(showDeleteDialog!!)
-                            }
-                        ) {
-                            Text("Delete")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(
-                            onClick = { showDeleteDialog = null }
-                        ) {
-                            Text("Cancel")
-                        }
-                    },
-                    containerColor = AppSurface,
-                    titleContentColor = AppText,
-                    textContentColor = AppMuted
-                )
-            }
-
-            if (updateState != null) {
-                UpdateDialog(
-                    state = updateState,
-                    onConfirm = onConfirmUpdate,
-                    onDismiss = onDismissUpdate
-                )
-            }
+            MessageInput(
+                value = inputText,
+                isGenerating = isGenerating,
+                onValueChange = onInputChange,
+                onSend = onSend
+            )
         }
     }
 }
 
+// --------------------------------------------------
+// TOP BAR
+// --------------------------------------------------
+
 @Composable
-private fun TopBar(
+private fun ChatTopBar(
+    chatTitle: String,
+    onNewChat: () -> Unit,
     onHistoryClick: () -> Unit,
-    onNewChatClick: () -> Unit
+    onUpdateClick: () -> Unit,
+    onChangeApiKey: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(AppBlack)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .background(AppSurface)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(18.dp)
+        Text(
+            text = "☠",
+            color = AppPurple,
+            fontSize = 27.sp
+        )
+
+        Spacer(Modifier.width(10.dp))
+
+        Column(
+            modifier = Modifier.weight(1f)
         ) {
             Text(
-                text = "☰",
+                text = "ONE PIECE AI",
                 color = AppText,
-                fontSize = 25.sp,
-                modifier = Modifier.clickable { onHistoryClick() }
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
             )
 
             Text(
-                text = "ONE PIECE",
-                color = AppText,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
+                text = chatTitle,
+                color = AppMuted,
+                fontSize = 11.sp,
+                maxLines = 1
             )
         }
 
-        Text(
-            text = "+",
-            color = AppText,
-            fontSize = 30.sp,
-            modifier = Modifier.clickable { onNewChatClick() }
-        )
+        TextButton(onClick = onHistoryClick) {
+            Text("HISTORY", color = AppPurple, fontSize = 10.sp)
+        }
+
+        TextButton(onClick = onNewChat) {
+            Text("NEW", color = AppGreen, fontSize = 10.sp)
+        }
+
+        Box {
+            var expanded by remember { mutableStateOf(false) }
+
+            TextButton(onClick = { expanded = true }) {
+                Text("⋮", color = AppText, fontSize = 22.sp)
+            }
+
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Check for updates") },
+                    onClick = {
+                        expanded = false
+                        onUpdateClick()
+                    }
+                )
+
+                DropdownMenuItem(
+                    text = { Text("Change API key") },
+                    onClick = {
+                        expanded = false
+                        onChangeApiKey()
+                    }
+                )
+            }
+        }
     }
 
-    HorizontalDivider(color = AppBorder)
+    HorizontalDivider(color = AppSurfaceLight)
 }
 
+// --------------------------------------------------
+// WELCOME SCREEN
+// --------------------------------------------------
+
 @Composable
-private fun WelcomeScreen() {
+private fun WelcomeScreen(
+    modifier: Modifier = Modifier
+) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .weight(1f)
-            .padding(horizontal = 24.dp),
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "ONE PIECE AI",
-            color = AppText,
-            fontSize = 27.sp,
-            fontWeight = FontWeight.Bold
+            text = "☠",
+            color = AppPurple,
+            fontSize = 65.sp
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(Modifier.height(18.dp))
 
         Text(
-            text = "What can I help you with?",
+            text = "WELCOME TO ONE PIECE AI",
+            color = AppText,
+            fontSize = 21.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        Text(
+            text = "Your AI assistant is ready.\nAsk anything and start a conversation.",
             color = AppMuted,
-            fontSize = 16.sp
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+            lineHeight = 22.sp
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        Text(
+            text = "⚡ Powered by Gemini",
+            color = AppGreen,
+            fontSize = 13.sp
         )
     }
 }
+
+// --------------------------------------------------
+// MESSAGE LIST
+// --------------------------------------------------
+
+@Composable
+private fun MessageList(
+    messages: List<ChatMessage>,
+    isGenerating: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+
+    LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+        state = listState,
+        contentPadding = PaddingValues(
+            top = 16.dp,
+            bottom = 16.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        itemsIndexed(
+            items = messages,
+            key = { index, _ -> index }
+        ) { _, message ->
+            MessageBubble(message)
+        }
+
+        if (isGenerating) {
+            item {
+                TypingIndicator()
+            }
+        }
+    }
+}
+
+// --------------------------------------------------
+// MESSAGE BUBBLE
+// --------------------------------------------------
 
 @Composable
 private fun MessageBubble(
-    message: ChatMessage,
-    onCopy: () -> Unit
+    message: ChatMessage
 ) {
-    Column(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = if (message.isUser) {
-            Alignment.End
+        horizontalArrangement = if (message.isUser) {
+            Arrangement.End
         } else {
-            Alignment.Start
+            Arrangement.Start
         }
-    ) {
-        if (message.isUser) {
-            Box(
-                modifier = Modifier
-                    .widthIn(max = 300.dp)
-                    .background(
-                        color = Color(0xFF292929),
-                        shape = RoundedCornerShape(20.dp)
-                    )
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                Text(
-                    text = message.text,
-                    color = AppText,
-                    fontSize = 15.sp
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = message.text.ifBlank { " " },
-                    color = AppText,
-                    fontSize = 15.sp,
-                    lineHeight = 23.sp
-                )
-
-                if (message.text.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(7.dp))
-
-                    Text(
-                        text = "Copy",
-                        color = AppMuted,
-                        fontSize = 12.sp,
-                        modifier = Modifier.clickable {
-                            onCopy()
-                        }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MessageInput(
-    text: String,
-    onTextChange: (String) -> Unit,
-    onSend: () -> Unit,
-    enabled: Boolean
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 9.dp)
-            .background(
-                AppSurface,
-                RoundedCornerShape(26.dp)
-            )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        BasicTextField(
-            value = text,
-            onValueChange = onTextChange,
-            enabled = enabled,
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 35.dp, max = 120.dp)
-                .padding(vertical = 8.dp),
-            textStyle = androidx.compose.ui.text.TextStyle(
-                color = AppText,
-                fontSize = 15.sp
-            ),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(AppText),
-            keyboardOptions = KeyboardOptions(
-                imeAction = ImeAction.Send
-            ),
-            keyboardActions = KeyboardActions(
-                onSend = { onSend() }
-            ),
-            decorationBox = { innerTextField ->
-                Box {
-                    if (text.isEmpty()) {
-                        Text(
-                            "Message ONE PIECE AI...",
-                            color = AppMuted,
-                            fontSize = 14.sp
-                        )
-                    }
-                    innerTextField()
-                }
-            }
-        )
-
-        Spacer(modifier = Modifier.width(10.dp))
-
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .background(
-                    if (enabled && text.isNotBlank()) {
-                        Color.White
-                    } else {
-                        Color(0xFF444444)
-                    },
-                    RoundedCornerShape(50)
-                )
-                .clickable(
-                    enabled = enabled && text.isNotBlank()
-                ) {
-                    onSend()
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "↑",
-                color = Color.Black,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-@Composable
-private fun HistoryPanel(
-    chats: List<ChatSession>,
-    activeChatId: String,
-    onClose: () -> Unit,
-    onNewChat: () -> Unit,
-    onOpenChat: (ChatSession) -> Unit,
-    onDeleteChat: (String) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0x99000000))
     ) {
         Column(
             modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(0.82f)
-                .background(AppSurface)
-                .padding(16.dp)
+                .widthIn(max = 310.dp)
+                .clip(
+                    RoundedCornerShape(
+                        topStart = 18.dp,
+                        topEnd = 18.dp,
+                        bottomStart = if (message.isUser) 18.dp else 4.dp,
+                        bottomEnd = if (message.isUser) 4.dp else 18.dp
+                    )
+                )
+                .background(
+                    if (message.isUser) AppPurple else AppSurfaceLight
+                )
+                .padding(14.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Chat History",
-                    color = AppText,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    "✕",
-                    color = AppMuted,
-                    fontSize = 22.sp,
-                    modifier = Modifier.clickable { onClose() }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Button(
-                onClick = onNewChat,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White,
-                    contentColor = Color.Black
-                )
-            ) {
-                Text("+  New Chat")
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
             Text(
-                "Recent",
-                color = AppMuted,
-                fontSize = 12.sp
+                text = if (message.isUser) "YOU" else "ONE PIECE AI",
+                color = if (message.isUser) Color.White else AppGreen,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
 
+            Text(
+                text = message.text.ifBlank {
+                    if (!message.isUser) "Thinking..." else ""
+                },
+                color = Color.White,
+                fontSize = 14.sp,
+                lineHeight = 21.sp
+            )
+        }
+    }
+}
+
+// --------------------------------------------------
+// TYPING INDICATOR
+// --------------------------------------------------
+
+@Composable
+private fun TypingIndicator() {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(AppSurfaceLight)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(15.dp),
+            color = AppPurple,
+            strokeWidth = 2.dp
+        )
+
+        Spacer(Modifier.width(10.dp))
+
+        Text(
+            text = "ONE PIECE AI is thinking...",
+            color = AppMuted,
+            fontSize = 12.sp
+        )
+    }
+}
+
+// --------------------------------------------------
+// MESSAGE INPUT
+// --------------------------------------------------
+
+@Composable
+private fun MessageInput(
+    value: String,
+    isGenerating: Boolean,
+    onValueChange: (String) -> Unit,
+    onSend: () -> Unit
+) {
+    Surface(
+        color = AppSurface,
+        shadowElevation = 8.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(AppSurfaceLight)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                enabled = !isGenerating,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = AppText,
+                    fontSize = 14.sp
+                ),
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Send
+                ),
+                keyboardActions = KeyboardActions(
+                    onSend = {
+                        if (!isGenerating) onSend()
+                    }
+                ),
+                decorationBox = { innerTextField ->
+                    Box {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = "Message ONE PIECE AI...",
+                                color = AppMuted,
+                                fontSize = 14.sp
+                            )
+                        }
+                        innerTextField()
+                    }
+                }
+            )
+
+            Spacer(Modifier.width(9.dp))
+
+            Button(
+                onClick = onSend,
+                enabled = value.isNotBlank() && !isGenerating,
+                shape = CircleShape,
+                contentPadding = PaddingValues(
+                    horizontal = 17.dp,
+                    vertical = 13.dp
+                )
+            ) {
+                Text("➤", fontSize = 18.sp)
+            }
+        }
+    }
+}
+
+// --------------------------------------------------
+// CHAT HISTORY PANEL
+// --------------------------------------------------
+
+@Composable
+private fun ChatHistoryPanel(
+    chats: List<ChatSession>,
+    onOpenChat: (ChatSession) -> Unit,
+    onDeleteChat: (ChatSession) -> Unit,
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AppBackground)
+            .padding(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "CHAT HISTORY",
+                color = AppText,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+
+            TextButton(onClick = onClose) {
+                Text("CLOSE", color = AppPurple)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        if (chats.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "No saved conversations yet.",
+                    color = AppMuted
+                )
+            }
+        } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(
                     items = chats,
                     key = { it.id }
-                ) { chat ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                if (chat.id == activeChatId) {
-                                    Color(0xFF303030)
-                                } else {
-                                    Color.Transparent
-                                },
-                                RoundedCornerShape(10.dp)
-                            )
-                            .padding(horizontal = 10.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = chat.title,
-                            color = AppText,
-                            fontSize = 14.sp,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { onOpenChat(chat) },
-                            maxLines = 2
-                        )
+                ) { session ->
+                    HistoryItem(
+                        session = session,
+                        onOpen = { onOpenChat(session) },
+                        onDelete = { onDeleteChat(session) }
+                    )
+                }
+            }
+        }
+    }
+}
 
-                        Text(
-                            "×",
-                            color = AppMuted,
-                            fontSize = 20.sp,
-                            modifier = Modifier
-                                .clickable {
-                                    onDeleteChat(chat.id)
-                                }
-                                .padding(start = 12.dp)
-                        )
+// --------------------------------------------------
+// HISTORY ITEM
+// --------------------------------------------------
+
+@Composable
+private fun HistoryItem(
+    session: ChatSession,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(AppSurface)
+            .clickable(onClick = onOpen)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = session.title,
+                color = AppText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
+            )
+
+            Spacer(Modifier.height(5.dp))
+
+            Text(
+                text = "${session.messages.size} messages",
+                color = AppMuted,
+                fontSize = 11.sp
+            )
+        }
+
+        TextButton(onClick = onDelete) {
+            Text("DELETE", color = Color(0xFFFF7777), fontSize = 10.sp)
+        }
+    }
+}
+
+// --------------------------------------------------
+// APK UPDATE SYSTEM
+// PART 4
+// --------------------------------------------------
+
+private const val UPDATE_JSON_URL =
+    "https://raw.githubusercontent.com/oddidea06-creator/One-piece-/main/update.json"
+
+private const val TRUSTED_APK_HOST =
+    "github.com"
+
+private const val MAX_APK_SIZE =
+    150L * 1024L * 1024L
+
+private fun MainActivity.downloadUpdate(
+    apkUrl: String,
+    expectedSha256: String?
+) {
+    // Full download implementation will be connected
+    // after the update UI and metadata format are verified.
+}
+
+private fun MainActivity.installApk(
+    apkFile: File
+) {
+    try {
+        if (!apkFile.exists() || apkFile.length() <= 0L) {
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (!packageManager.canRequestPackageInstalls()) {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                )
+
+                startActivity(intent)
+                return
+            }
+        }
+
+        val apkUri = FileProvider.getUriForFile(
+            this,
+            "$packageName.provider",
+            apkFile
+        )
+
+        val installIntent = Intent(
+            Intent.ACTION_VIEW
+        ).apply {
+            setDataAndType(
+                apkUri,
+                "application/vnd.android.package-archive"
+            )
+
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+        startActivity(installIntent)
+
+    } catch (e: Exception) {
+        e.printStackTrace()
+    }
+}
+
+// --------------------------------------------------
+// UPDATE METADATA MODEL
+// --------------------------------------------------
+
+private data class UpdateInfo(
+    val versionCode: Int,
+    val versionName: String,
+    val changelog: String,
+    val apkUrl: String,
+    val sha256: String?
+)
+
+// --------------------------------------------------
+// UPDATE JSON PARSER
+// --------------------------------------------------
+
+private fun parseUpdateInfo(
+    json: String
+): UpdateInfo {
+    val objectJson = JSONObject(json)
+
+    return UpdateInfo(
+        versionCode = objectJson.getInt("versionCode"),
+        versionName = objectJson.getString("versionName"),
+        changelog = objectJson.optString(
+            "changelog",
+            "New improvements."
+        ),
+        apkUrl = objectJson.getString("apkUrl"),
+        sha256 = objectJson.optString(
+            "sha256",
+            ""
+        ).takeIf { it.isNotBlank() }
+    )
+}
+
+// --------------------------------------------------
+// APK URL VALIDATION
+// --------------------------------------------------
+
+private fun isTrustedApkUrl(
+    url: String
+): Boolean {
+    return try {
+        val uri = Uri.parse(url)
+
+        uri.scheme == "https" &&
+            uri.host == TRUSTED_APK_HOST &&
+            uri.path.orEmpty().endsWith(".apk")
+    } catch (_: Exception) {
+        false
+    }
+}
+
+// --------------------------------------------------
+// SHA-256 VERIFICATION
+// --------------------------------------------------
+
+private fun calculateSha256(
+    file: File
+): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+
+    file.inputStream().use { input ->
+        val buffer = ByteArray(8192)
+
+        while (true) {
+            val count = input.read(buffer)
+            if (count <= 0) break
+
+            digest.update(buffer, 0, count)
+        }
+    }
+
+    return digest.digest().joinToString("") {
+        "%02x".format(it)
+    }
+}
+
+private fun verifySha256(
+    file: File,
+    expectedSha256: String
+): Boolean {
+    if (expectedSha256.isBlank()) return false
+
+    return calculateSha256(file).equals(
+        expectedSha256.trim(),
+        ignoreCase = true
+    )
+}
+
+// --------------------------------------------------
+// UPDATE DOWNLOAD HELPER
+// --------------------------------------------------
+
+private suspend fun downloadApkFile(
+    context: Context,
+    apkUrl: String,
+    onProgress: (Int) -> Unit
+): File = withContext(Dispatchers.IO) {
+
+    if (!isTrustedApkUrl(apkUrl)) {
+        throw IOException("Untrusted APK download URL.")
+    }
+
+    val connection = URL(apkUrl)
+        .openConnection() as HttpURLConnection
+
+    try {
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 15000
+        connection.readTimeout = 60000
+        connection.instanceFollowRedirects = true
+
+        connection.connect()
+
+        if (connection.responseCode !in 200..299) {
+            throw IOException(
+                "Download failed: HTTP ${connection.responseCode}"
+            )
+        }
+
+        val finalHost = URL(connection.url.toString()).host
+
+        if (
+            finalHost != TRUSTED_APK_HOST &&
+            !finalHost.endsWith(".githubusercontent.com")
+        ) {
+            throw IOException("Unexpected download host.")
+        }
+
+        val fileLength = connection.contentLengthLong
+
+        if (fileLength > MAX_APK_SIZE) {
+            throw IOException("APK file is too large.")
+        }
+
+        val outputFile = File(
+            context.cacheDir,
+            "one_piece_update.apk"
+        )
+
+        var downloaded = 0L
+
+        connection.inputStream.use { input ->
+            outputFile.outputStream().use { output ->
+                val buffer = ByteArray(8192)
+
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count == -1) break
+
+                    downloaded += count
+
+                    if (downloaded > MAX_APK_SIZE) {
+                        throw IOException("APK exceeds size limit.")
+                    }
+
+                    output.write(buffer, 0, count)
+
+                    if (fileLength > 0L) {
+                        val progress =
+                            ((downloaded * 100) / fileLength)
+                                .toInt()
+                                .coerceIn(0, 100)
+
+                        withContext(Dispatchers.Main) {
+                            onProgress(progress)
+                        }
                     }
                 }
             }
         }
 
-        Spacer(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable { onClose() }
-        )
+        if (!outputFile.exists() || outputFile.length() == 0L) {
+            throw IOException("Downloaded APK is empty.")
+        }
+
+        outputFile
+
+    } finally {
+        connection.disconnect()
     }
-}
-
-@Composable
-private fun UpdateDialog(
-    state: UpdateUiState,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = {
-            if (!state.downloading) onDismiss()
-        },
-        title = {
-            Text(
-                text = when {
-                    state.error != null -> "Update Error"
-                    state.downloading -> "Please wait"
-                    else -> "Update Available"
-                }
-            )
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (state.error != null) {
-                    Text(state.error)
-                } else if (state.downloading) {
-                    Text(
-                        if (state.changelog == "Checking for updates...") {
-                            state.changelog
-                        } else {
-                            "Downloading update: ${state.progress}%"
-                        }
-                    )
-
-                    LinearProgressIndicator(
-                        progress = { state.progress / 100f },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    Text("Version ${state.versionName}")
-
-                    Text(state.changelog)
-                }
-            }
-        },
-        confirmButton = {
-            when {
-                state.error != null -> {
-                    TextButton(onClick = onDismiss) {
-                        Text("Close")
-                    }
-                }
-
-                state.downloading -> Unit
-
-                else -> {
-                    TextButton(onClick = onConfirm) {
-                        Text("Download")
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            if (!state.downloading && state.error == null) {
-                TextButton(onClick = onDismiss) {
-                    Text("Later")
-                }
-            }
-        },
-        containerColor = AppSurface,
-        titleContentColor = AppText,
-        textContentColor = AppText
-    )
 }
