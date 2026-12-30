@@ -30,7 +30,8 @@ fun ChatScreen(
     apiKey: String,
     onBack: () -> Unit,
     onChangeApiKey: () -> Unit,
-    initialSession: ChatSession? = null
+    initialSession: ChatSession? = null,
+    initialPrompt: String = ""
 ) {
     var messages by remember(initialSession?.id) {
         mutableStateOf(initialSession?.messages ?: emptyList())
@@ -44,7 +45,7 @@ fun ChatScreen(
         mutableStateOf(initialSession?.title ?: "New Chat")
     }
 
-    var inputText by remember { mutableStateOf("") }
+    var inputText by remember(initialSession?.id, initialPrompt) { mutableStateOf(initialPrompt) }
     var isGenerating by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
