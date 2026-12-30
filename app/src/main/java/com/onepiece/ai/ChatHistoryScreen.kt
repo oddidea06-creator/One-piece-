@@ -1,36 +1,11 @@
 
 package com.onepiece.ai
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,7 +19,7 @@ import java.util.Locale
 @Composable
 fun ChatHistoryScreen(
     onBack: () -> Unit,
-    onOpenChat: () -> Unit
+    onOpenChat: (ChatSession) -> Unit
 ) {
     val context = LocalContext.current
 
@@ -70,7 +45,7 @@ fun ChatHistoryScreen(
         loadChats()
     }
 
-    if (chatToDelete != null) {
+    chatToDelete?.let { session ->
         AlertDialog(
             onDismissRequest = {
                 chatToDelete = null
@@ -84,12 +59,10 @@ fun ChatHistoryScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        chatToDelete?.let { session ->
-                            ChatStorage.deleteChat(
-                                context,
-                                session.id
-                            )
-                        }
+                        ChatStorage.deleteChat(
+                            context,
+                            session.id
+                        )
                         chatToDelete = null
                         loadChats()
                     }
@@ -140,7 +113,7 @@ fun ChatHistoryScreen(
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.size(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = "${chats.size} saved conversations",
@@ -148,12 +121,14 @@ fun ChatHistoryScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             when {
                 isLoading -> {
                     CircularProgressIndicator(
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                        modifier = Modifier.align(
+                            Alignment.CenterHorizontally
+                        )
                     )
                 }
 
@@ -170,7 +145,7 @@ fun ChatHistoryScreen(
                             fontWeight = FontWeight.Bold
                         )
 
-                        Spacer(modifier = Modifier.size(8.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
                             text = "Your saved conversations will appear here.",
@@ -191,8 +166,8 @@ fun ChatHistoryScreen(
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(
-                                    containerColor =
-                                        MaterialTheme.colorScheme.surfaceVariant
+                                    containerColor = MaterialTheme
+                                        .colorScheme.surfaceVariant
                                 )
                             ) {
                                 Row(
@@ -211,7 +186,7 @@ fun ChatHistoryScreen(
                                         )
 
                                         Spacer(
-                                            modifier = Modifier.size(6.dp)
+                                            modifier = Modifier.height(6.dp)
                                         )
 
                                         Text(
@@ -220,15 +195,18 @@ fun ChatHistoryScreen(
                                         )
 
                                         Text(
-                                            text = formatChatDate(session.updatedAt),
+                                            text = formatChatDate(
+                                                session.updatedAt
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme
+                                                .colorScheme.onSurfaceVariant
                                         )
                                     }
 
                                     TextButton(
                                         onClick = {
-                                            onOpenChat()
+                                            onOpenChat(session)
                                         }
                                     ) {
                                         Text("Open")
@@ -241,7 +219,8 @@ fun ChatHistoryScreen(
                                     ) {
                                         Text(
                                             text = "✕",
-                                            color = MaterialTheme.colorScheme.error
+                                            color = MaterialTheme
+                                                .colorScheme.error
                                         )
                                     }
                                 }
