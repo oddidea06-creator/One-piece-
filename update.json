@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "3.0",
-  "changelog": "Version 3.0: streaming Gemini replies, Quick/Smart/Deep reasoning modes, optional Google Search with source links, redesigned chat navigation, keyboard-aware composer, and performance improvements.",
-  "apkUrl": "https://github.com/oddidea06-creator/One-piece-/releases/download/latest/app-debug.apk"
+  "versionCode": 13,
+  "versionName": "3.1",
+  "changelog": "Version 3.1: permanent release signing for consistent future in-app updates, improved release packaging, and update infrastructure foundation.",
+  "apkUrl": "https://github.com/oddidea06-creator/One-piece-/releases/download/latest/app-release.apk"
 }
