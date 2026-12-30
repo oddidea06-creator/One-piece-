@@ -17,7 +17,7 @@ ONE PIECE AI is an Android application designed to provide an AI chat experience
 - Copy AI responses
 - App settings
 - Update checking through GitHub
-- Jetpack Compose interface
+- Minimalist black ChatGPT-style home screen\n- Three-line navigation drawer\n- Bottom message composer\n- About and privacy information screen\n- Jetpack Compose interface
 
 ## Technology
 
@@ -39,7 +39,7 @@ ONE PIECE AI is an Android application designed to provide an AI chat experience
 
 1. Download and install the APK.
 2. Open ONE PIECE AI.
-3. Add your Gemini API key in the app settings.
+3. Add your Gemini API key when prompted after your first message.
 4. Start chatting.
 
 Get your Gemini API key:
@@ -66,9 +66,9 @@ https://github.com/oddidea06-creator/One-piece-
 
 ## Version
 
-Current version: 1.8
+Current version: 1.9
 
-Version code: 9
+Version code: 10
 
 ## Disclaimer
 
