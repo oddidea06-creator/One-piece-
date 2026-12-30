@@ -24,19 +24,15 @@ object GeminiApi {
     ): String = withContext(Dispatchers.IO) {
 
         if (apiKey.isBlank()) {
-            throw Exception("Gemini API key is missing. Please add your API key.")
+            throw Exception("Gemini API key is missing.")
         }
 
         if (history.isEmpty()) {
             throw Exception("Please enter a message first.")
         }
 
-        val url = URL(
-            "$BASE_URL$MODEL_NAME:generateContent"
-        )
-
-        val connection =
-            url.openConnection() as HttpURLConnection
+        val url = URL("$BASE_URL$MODEL_NAME:generateContent")
+        val connection = url.openConnection() as HttpURLConnection
 
         try {
             connection.requestMethod = "POST"
@@ -48,7 +44,6 @@ object GeminiApi {
                 "Content-Type",
                 "application/json"
             )
-
             connection.setRequestProperty(
                 "x-goog-api-key",
                 apiKey
@@ -57,26 +52,18 @@ object GeminiApi {
             val contents = JSONArray()
 
             history.forEach { message ->
-
-                val content = JSONObject()
-
-                content.put(
-                    "role",
-                    if (message.isUser) "user" else "model"
+                val parts = JSONArray().put(
+                    JSONObject().put("text", message.text)
                 )
 
-                val parts = JSONArray()
-
-                parts.put(
-                    JSONObject().put(
-                        "text",
-                        message.text
-                    )
+                contents.put(
+                    JSONObject()
+                        .put(
+                            "role",
+                            if (message.isUser) "user" else "model"
+                        )
+                        .put("parts", parts)
                 )
-
-                content.put("parts", parts)
-
-                contents.put(content)
             }
 
             val requestBody = JSONObject()
@@ -90,19 +77,16 @@ object GeminiApi {
 
             val responseCode = connection.responseCode
 
-            val responseStream =
-                if (responseCode in 200..299) {
-                    connection.inputStream
-                } else {
-                    connection.errorStream
-                }
+            val responseStream = if (responseCode in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            }
 
             val responseText = responseStream?.use { stream ->
                 BufferedReader(
                     InputStreamReader(stream, Charsets.UTF_8)
-                ).use { reader ->
-                    reader.readText()
-                }
+                ).use { it.readText() }
             }.orEmpty()
 
             if (responseCode !in 200..299) {
@@ -121,20 +105,28 @@ object GeminiApi {
 
             val responseJson = JSONObject(responseText)
 
-            val candidates =
-                responseJson.optJSONArray("candidates")
-                    ?: throw Exception("Gemini returned no response.")
+            val candidates = responseJson.optJSONArray("candidates")
+                ?: throw Exception("Gemini returned no response.")
 
             if (candidates.length() == 0) {
                 throw Exception("Gemini returned an empty response.")
             }
 
             val candidate = candidates.getJSONObject(0)
+            val finishReason = candidate.optString("finishReason", "")
+
+            if (finishReason == "SAFETY") {
+                throw Exception(
+                    "Gemini blocked this response for safety reasons. Try another prompt."
+                )
+            }
 
             val responseParts = candidate
                 .optJSONObject("content")
                 ?.optJSONArray("parts")
-                ?: throw Exception("Gemini response has no text.")
+                ?: throw Exception(
+                    "Gemini returned no text. Finish reason: $finishReason"
+                )
 
             val replyBuilder = StringBuilder()
 
@@ -150,11 +142,10 @@ object GeminiApi {
             val reply = replyBuilder.toString().trim()
 
             if (reply.isBlank()) {
-                throw Exception("Gemini returned an empty text response.")
+                throw Exception("Gemini returned an empty response.")
             }
 
             onChunk(reply)
-
             reply
 
         } finally {
