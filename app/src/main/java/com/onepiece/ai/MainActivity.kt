@@ -1,4 +1,3 @@
-
 package com.onepiece.ai
 
 import android.content.Intent
@@ -51,6 +50,10 @@ class MainActivity : ComponentActivity() {
     private val updateInfoUrl =
         "https://raw.githubusercontent.com/oddidea06-creator/One-piece-/main/update.json"
 
+    private val preferences by lazy {
+        getSharedPreferences("one_piece_settings", MODE_PRIVATE)
+    }
+
     private var apkFile: File? = null
     private var pendingApkUrl: String? = null
 
@@ -61,11 +64,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Load the previously saved API key.
+        connectedApiKey = preferences.getString("gemini_api_key", null)
+
         setContent {
             val currentKey = connectedApiKey
             val connecting = isConnecting
 
-            if (currentKey == null) {
+            if (currentKey.isNullOrBlank()) {
 
                 GeminiKeyLoginScreen(
                     onConnect = { enteredKey ->
@@ -91,13 +97,16 @@ class MainActivity : ComponentActivity() {
                                 if (result.startsWith("Error:")) {
                                     Toast.makeText(
                                         this@MainActivity,
-                                        "Connection failed: ${
-                                            result.removePrefix("Error:").trim()
-                                        }",
+                                        "Connection failed: ${result.removePrefix("Error:").trim()}",
                                         Toast.LENGTH_LONG
                                     ).show()
                                 } else {
-                                    connectedApiKey = enteredKey
+                                    // Save the API key permanently on this device.
+                                    preferences.edit()
+                                        .putString("gemini_api_key", enteredKey.trim())
+                                        .apply()
+
+                                    connectedApiKey = enteredKey.trim()
 
                                     Toast.makeText(
                                         this@MainActivity,
@@ -124,7 +133,6 @@ class MainActivity : ComponentActivity() {
                         updateUiState = null
                     },
                     onSendMessage = { conversation ->
-
                         withContext(Dispatchers.IO) {
                             GeminiApi.generateReply(
                                 currentKey,
@@ -137,8 +145,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun checkForUpdate() {
+    // Remove the saved API key only if the app's data is cleared
+    // or the app is reinstalled. It is not requested on every launch.
 
+    private fun checkForUpdate() {
         updateUiState = UpdateUiState(
             downloading = true,
             changelog = "Checking for updates..."
@@ -146,9 +156,7 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             try {
-
                 val result = withContext(Dispatchers.IO) {
-
                     val connection =
                         URL(updateInfoUrl).openConnection() as HttpURLConnection
 
@@ -161,37 +169,30 @@ class MainActivity : ComponentActivity() {
                             .use { it.readText() }
 
                         JSONObject(json)
-
                     } finally {
                         connection.disconnect()
                     }
                 }
 
                 val latestVersion = result.getInt("versionCode")
-
                 val versionName = result.optString(
                     "versionName",
                     latestVersion.toString()
                 )
-
                 val changelog = result.optString(
                     "changelog",
                     "Performance improvements and bug fixes."
                 )
-
                 val apkUrl = result.getString("apkUrl")
 
                 if (latestVersion > BuildConfig.VERSION_CODE) {
-
                     pendingApkUrl = apkUrl
 
                     updateUiState = UpdateUiState(
                         versionName = versionName,
                         changelog = changelog
                     )
-
                 } else {
-
                     updateUiState = null
 
                     Toast.makeText(
@@ -202,7 +203,6 @@ class MainActivity : ComponentActivity() {
                 }
 
             } catch (e: Exception) {
-
                 updateUiState = UpdateUiState(
                     error = "Update check failed: ${e.message}"
                 )
@@ -211,7 +211,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startApkDownload() {
-
         val url = pendingApkUrl ?: return
 
         lifecycleScope.launch {
@@ -220,16 +219,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun downloadApk(apkUrl: String) {
-
         updateUiState = UpdateUiState(
             downloading = true,
             progress = 0
         )
 
         try {
-
             val file = withContext(Dispatchers.IO) {
-
                 val connection =
                     URL(apkUrl).openConnection() as HttpURLConnection
 
@@ -237,7 +233,6 @@ class MainActivity : ComponentActivity() {
                 connection.readTimeout = 30000
 
                 try {
-
                     val directory = getExternalFilesDir(
                         Environment.DIRECTORY_DOWNLOADS
                     ) ?: filesDir
@@ -250,16 +245,12 @@ class MainActivity : ComponentActivity() {
                     val totalBytes = connection.contentLengthLong
 
                     connection.inputStream.use { input ->
-
                         outputFile.outputStream().use { output ->
-
                             val buffer = ByteArray(8192)
                             var downloaded = 0L
 
                             while (true) {
-
                                 val count = input.read(buffer)
-
                                 if (count < 0) break
 
                                 output.write(buffer, 0, count)
@@ -282,7 +273,6 @@ class MainActivity : ComponentActivity() {
                     }
 
                     outputFile
-
                 } finally {
                     connection.disconnect()
                 }
@@ -293,7 +283,6 @@ class MainActivity : ComponentActivity() {
             installApk()
 
         } catch (e: Exception) {
-
             updateUiState = UpdateUiState(
                 error = "Download failed: ${e.message}"
             )
@@ -301,14 +290,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun installApk() {
-
         val file = apkFile ?: return
 
         if (
             android.os.Build.VERSION.SDK_INT >= 26 &&
             !packageManager.canRequestPackageInstalls()
         ) {
-
             val settingsIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:$packageName")
@@ -326,7 +313,6 @@ class MainActivity : ComponentActivity() {
         }
 
         try {
-
             val apkUri = FileProvider.getUriForFile(
                 this,
                 "$packageName.provider",
@@ -334,12 +320,10 @@ class MainActivity : ComponentActivity() {
             )
 
             val intent = Intent(Intent.ACTION_VIEW).apply {
-
                 setDataAndType(
                     apkUri,
                     "application/vnd.android.package-archive"
                 )
-
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -347,7 +331,6 @@ class MainActivity : ComponentActivity() {
             startActivity(intent)
 
         } catch (e: Exception) {
-
             updateUiState = UpdateUiState(
                 error = "Installer error: ${e.message}"
             )
@@ -363,7 +346,6 @@ fun OnePieceApp(
     onDismissUpdate: () -> Unit,
     onSendMessage: suspend (List<ChatMessage>) -> String
 ) {
-
     val background = Color(0xFF080A12)
     val surface = Color(0xFF141725)
     val purple = Color(0xFF9B70FF)
@@ -374,24 +356,14 @@ fun OnePieceApp(
         mutableStateListOf<ChatMessage>()
     }
 
-    var messageInput by remember {
-        mutableStateOf("")
-    }
-
-    var isSending by remember {
-        mutableStateOf(false)
-    }
-
-    var chatError by remember {
-        mutableStateOf<String?>(null)
-    }
+    var messageInput by remember { mutableStateOf("") }
+    var isSending by remember { mutableStateOf(false) }
+    var chatError by remember { mutableStateOf<String?>(null) }
 
     val scrollState = rememberScrollState()
 
     LaunchedEffect(messages.size, isSending) {
-        scrollState.animateScrollTo(
-            scrollState.maxValue
-        )
+        scrollState.animateScrollTo(scrollState.maxValue)
     }
 
     MaterialTheme(
@@ -401,26 +373,22 @@ fun OnePieceApp(
             surface = surface
         )
     ) {
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(background)
         ) {
-
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scrollState)
                     .padding(18.dp)
             ) {
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
                     Column {
                         Text(
                             text = "ONE PIECE AI",
@@ -461,11 +429,7 @@ fun OnePieceApp(
                         containerColor = Color(0xFF19152B)
                     )
                 ) {
-
-                    Column(
-                        modifier = Modifier.padding(22.dp)
-                    ) {
-
+                    Column(modifier = Modifier.padding(22.dp)) {
                         Text(
                             text = "WELCOME TO YOUR AI",
                             color = purple,
@@ -514,14 +478,11 @@ fun OnePieceApp(
                 )
 
                 features.chunked(2).forEach { rowItems ->
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-
                         rowItems.forEach { feature ->
-
                             Card(
                                 modifier = Modifier
                                     .weight(1f)
@@ -531,11 +492,9 @@ fun OnePieceApp(
                                     containerColor = surface
                                 )
                             ) {
-
                                 Column(
                                     modifier = Modifier.padding(14.dp)
                                 ) {
-
                                     Text(
                                         text = feature.first,
                                         color = white,
@@ -543,9 +502,7 @@ fun OnePieceApp(
                                         fontSize = 14.sp
                                     )
 
-                                    Spacer(
-                                        modifier = Modifier.height(5.dp)
-                                    )
+                                    Spacer(modifier = Modifier.height(5.dp))
 
                                     Text(
                                         text = feature.second,
@@ -555,10 +512,6 @@ fun OnePieceApp(
                                     )
                                 }
                             }
-                        }
-
-                        if (rowItems.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -570,7 +523,6 @@ fun OnePieceApp(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
                     Text(
                         text = "AI CONVERSATION",
                         color = white,
@@ -587,17 +539,13 @@ fun OnePieceApp(
                         },
                         enabled = !isSending
                     ) {
-                        Text(
-                            text = "Clear chat",
-                            color = purple
-                        )
+                        Text("Clear chat", color = purple)
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 if (messages.isEmpty()) {
-
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -605,11 +553,7 @@ fun OnePieceApp(
                             containerColor = surface
                         )
                     ) {
-
-                        Column(
-                            modifier = Modifier.padding(18.dp)
-                        ) {
-
+                        Column(modifier = Modifier.padding(18.dp)) {
                             Text(
                                 text = "Hello! I'm ONE PIECE AI.",
                                 color = white,
@@ -617,9 +561,7 @@ fun OnePieceApp(
                                 fontSize = 16.sp
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(7.dp)
-                            )
+                            Spacer(modifier = Modifier.height(7.dp))
 
                             Text(
                                 text = "Ask me anything. I can follow the conversation and use earlier messages in this chat to understand your follow-up questions.",
@@ -632,7 +574,6 @@ fun OnePieceApp(
                 }
 
                 messages.forEach { message ->
-
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -643,7 +584,6 @@ fun OnePieceApp(
                             Arrangement.Start
                         }
                     ) {
-
                         Surface(
                             modifier = Modifier.widthIn(max = 310.dp),
                             shape = RoundedCornerShape(18.dp),
@@ -653,7 +593,6 @@ fun OnePieceApp(
                                 surface
                             }
                         ) {
-
                             Text(
                                 text = message.text,
                                 modifier = Modifier.padding(14.dp),
@@ -666,28 +605,23 @@ fun OnePieceApp(
                 }
 
                 if (isSending) {
-
                     Card(
                         colors = CardDefaults.cardColors(
                             containerColor = surface
                         ),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-
                         Row(
                             modifier = Modifier.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-
                             CircularProgressIndicator(
                                 modifier = Modifier.size(17.dp),
                                 color = purple,
                                 strokeWidth = 2.dp
                             )
 
-                            Spacer(
-                                modifier = Modifier.width(10.dp)
-                            )
+                            Spacer(modifier = Modifier.width(10.dp))
 
                             Text(
                                 text = "ONE PIECE AI is thinking...",
@@ -699,7 +633,6 @@ fun OnePieceApp(
                 }
 
                 chatError?.let { error ->
-
                     Text(
                         text = error,
                         color = Color(0xFFFF7777),
@@ -741,11 +674,9 @@ fun OnePieceApp(
 
                 Button(
                     onClick = {
-
                         val question = messageInput.trim()
 
                         if (question.isNotBlank() && !isSending) {
-
                             messages.add(
                                 ChatMessage(
                                     text = question,
@@ -760,9 +691,7 @@ fun OnePieceApp(
                             val conversationSnapshot = messages.toList()
 
                             kotlinx.coroutines.MainScope().launch {
-
                                 try {
-
                                     val answer = onSendMessage(
                                         conversationSnapshot
                                     )
@@ -777,14 +706,10 @@ fun OnePieceApp(
                                             )
                                         )
                                     }
-
                                 } catch (e: Exception) {
-
                                     chatError =
                                         "Something went wrong: ${e.message}"
-
                                 } finally {
-
                                     isSending = false
                                 }
                             }
@@ -800,7 +725,6 @@ fun OnePieceApp(
                         disabledContainerColor = Color(0xFF393044)
                     )
                 ) {
-
                     Text(
                         text = if (isSending) {
                             "PLEASE WAIT..."
@@ -821,19 +745,28 @@ fun OnePieceApp(
                 Spacer(modifier = Modifier.height(15.dp))
 
                 Text(
-                    text = "ONE PIECE AI  •  Version 1.7",
+                    text = "ONE PIECE AI  •  Version 1.8",
                     color = muted,
                     fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
+
+                OutlinedButton(
+                    onClick = onUpdateClick,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "CHECK FOR UPDATES",
+                        color = purple
+                    )
+                }
             }
         }
     }
 
     updateState?.let { state ->
-
         AlertDialog(
             onDismissRequest = onDismissUpdate,
             containerColor = surface,
@@ -845,13 +778,9 @@ fun OnePieceApp(
                 )
             },
             text = {
-
                 Column {
-
                     when {
-
                         state.error != null -> {
-
                             Text(
                                 text = state.error,
                                 color = Color(0xFFFF7777)
@@ -859,7 +788,6 @@ fun OnePieceApp(
                         }
 
                         state.downloading -> {
-
                             Text(
                                 text = state.changelog.ifBlank {
                                     "Downloading update..."
@@ -867,9 +795,7 @@ fun OnePieceApp(
                                 color = white
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(14.dp)
-                            )
+                            Spacer(modifier = Modifier.height(14.dp))
 
                             LinearProgressIndicator(
                                 progress = {
@@ -887,15 +813,12 @@ fun OnePieceApp(
                         }
 
                         else -> {
-
                             Text(
                                 text = "New version ${state.versionName} is available.",
                                 color = white
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(10.dp)
-                            )
+                            Spacer(modifier = Modifier.height(10.dp))
 
                             Text(
                                 text = state.changelog,
@@ -906,15 +829,8 @@ fun OnePieceApp(
                 }
             },
             confirmButton = {
-
-                if (
-                    !state.downloading &&
-                    state.error == null
-                ) {
-
-                    TextButton(
-                        onClick = onConfirmUpdate
-                    ) {
+                if (!state.downloading && state.error == null) {
+                    TextButton(onClick = onConfirmUpdate) {
                         Text(
                             text = "UPDATE",
                             color = purple
@@ -923,10 +839,7 @@ fun OnePieceApp(
                 }
             },
             dismissButton = {
-
-                TextButton(
-                    onClick = onDismissUpdate
-                ) {
+                TextButton(onClick = onDismissUpdate) {
                     Text(
                         text = "CLOSE",
                         color = muted
