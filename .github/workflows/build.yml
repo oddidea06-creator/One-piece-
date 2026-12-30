@@ -41,11 +41,20 @@ jobs:
       - name: Restore permanent signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           test -n "$KEYSTORE_BASE64" || { echo "Missing KEYSTORE_BASE64 secret"; exit 1; }
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/onepiece-release.jks
-          test -s app/onepiece-release.jks
+          test -n "$KEYSTORE_PASSWORD" || { echo "Missing KEYSTORE_PASSWORD secret"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "Missing KEY_ALIAS secret"; exit 1; }
+
+          # Ignore copy/paste whitespace or non-Base64 separator characters.
+          # Validate the resulting keystore cryptographically before continuing.
+          printf '%s' "$KEYSTORE_BASE64" | base64 --ignore-garbage --decode > app/onepiece-release.jks
+          test -s app/onepiece-release.jks || { echo "Decoded keystore is empty"; exit 1; }
           chmod 600 app/onepiece-release.jks
+          keytool -list -keystore app/onepiece-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo "Permanent keystore restored and validated."
 
       - name: Verify signing configuration
         env:
