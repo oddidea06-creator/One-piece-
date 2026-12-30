@@ -1,7 +1,6 @@
-
 {
-  "versionCode": 5,
-  "versionName": "1.4",
-  "changelog": "Stable app signing and improved update installation.",
+  "versionCode": 6,
+  "versionName": "1.5",
+  "changelog": "Version 1.5: Finalized app update system.",
   "apkUrl": "https://github.com/oddidea06-creator/One-piece-/releases/download/latest/app-debug.apk"
 }
