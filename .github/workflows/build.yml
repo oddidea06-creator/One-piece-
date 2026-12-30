@@ -48,15 +48,25 @@ jobs:
           test -n "$KEYSTORE_PASSWORD" || { echo "Missing KEYSTORE_PASSWORD secret"; exit 1; }
           test -n "$KEY_ALIAS" || { echo "Missing KEY_ALIAS secret"; exit 1; }
 
-          # Android's keytool on modern Java may create PKCS12, whose Base64
-          # commonly starts with MIIK. Accept either PKCS12 (MII) or JKS (/u3+).
-          RAW="$(printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n[:space:]')"
-          case "$RAW" in
-            MII*) PAYLOAD="$(printf '%s' "$RAW" | cut -c1-3708)" ;;
-            */u3+*) AFTER_HEADER="${RAW#*/u3+}"; PAYLOAD="/u3+$(printf '%s' "$AFTER_HEADER" | cut -c1-3704)" ;;
-            *) echo "KEYSTORE_BASE64 has an unrecognized keystore header."; exit 1 ;;
-          esac
-          printf '%s' "$PAYLOAD" | base64 --decode > app/onepiece-release.jks
+          # Accept a raw Base64 value copied from Android keytool, including wrapped
+          # lines or accidental surrounding labels/quotes. Do not truncate the key.
+          python3 - <<'PY'
+          import base64, os, re, sys
+          raw = os.environ["KEYSTORE_BASE64"]
+          match = re.search(r"(MII[A-Za-z0-9+/=]+|/u3\+[A-Za-z0-9+/=]+)", raw)
+          if not match:
+              print("KEYSTORE_BASE64 format check failed. Safe diagnostic: length=%d, first4=%r" % (len(raw), raw[:4]))
+              sys.exit(1)
+          payload = match.group(1)
+          try:
+              data = base64.b64decode(payload, validate=True)
+          except Exception as exc:
+              print("KEYSTORE_BASE64 Base64 decoding failed: " + str(exc))
+              sys.exit(1)
+          with open("app/onepiece-release.jks", "wb") as f:
+              f.write(data)
+          print("Keystore Base64 decoded; encoded_length=%d" % len(payload))
+          PY
           test -s app/onepiece-release.jks || { echo "Decoded keystore is empty"; exit 1; }
           chmod 600 app/onepiece-release.jks
 
