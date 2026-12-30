@@ -14,7 +14,9 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing)
+        modifier = Modifier.fillMaxSize()
+            .background(Color.Black)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp),
@@ -33,10 +35,10 @@ fun AboutScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(22.dp))
             Text("Your personal AI assistant", color = Color.White, fontSize = 17.sp)
             Spacer(Modifier.height(12.dp))
-            Text("Version 2.0", color = Color(0xFFB7B7C2), fontSize = 13.sp)
+            Text("Version 3.0", color = Color(0xFFB7B7C2), fontSize = 13.sp)
             Spacer(Modifier.height(34.dp))
             Text(
-                "ONE PIECE AI connects to Google Gemini using the API key you provide. Your key is stored encrypted on this device. Your prompts are sent to Google to generate AI responses.",
+                "ONE PIECE AI uses Google Gemini. Your API key is encrypted and stored on this device. Your prompts are sent to Google to generate responses. Turn on Web Search in chat when you need current information and source links.",
                 color = Color(0xFFB7B7C2),
                 fontSize = 14.sp,
                 lineHeight = 22.sp

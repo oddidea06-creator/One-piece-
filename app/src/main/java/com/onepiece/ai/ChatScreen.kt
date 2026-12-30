@@ -1,4 +1,3 @@
-
 package com.onepiece.ai
 
 import android.content.Intent
@@ -12,51 +11,59 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
     apiKey: String,
     onBack: () -> Unit,
-    onChangeApiKey: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenAbout: () -> Unit,
     initialSession: ChatSession? = null,
     initialPrompt: String = ""
 ) {
     var messages by remember(initialSession?.id) {
         mutableStateOf(initialSession?.messages ?: emptyList())
     }
-
     var sessionId by remember(initialSession?.id) {
         mutableStateOf(initialSession?.id ?: UUID.randomUUID().toString())
     }
-
     var sessionTitle by remember(initialSession?.id) {
         mutableStateOf(initialSession?.title ?: "New Chat")
     }
-
     var inputText by remember(initialSession?.id, initialPrompt) { mutableStateOf(initialPrompt) }
+    var streamingText by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var thinkingLevel by rememberSaveable { mutableStateOf("MEDIUM") }
+    var useGoogleSearch by rememberSaveable { mutableStateOf(false) }
+    var modeMenuExpanded by remember { mutableStateOf(false) }
 
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
     val colors = MaterialTheme.colorScheme
+    var generationJob by remember { mutableStateOf<Job?>(null) }
+
     val voiceInput = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -66,274 +73,351 @@ fun ChatScreen(
         }
     }
 
-    fun saveCurrentChat(chatMessages: List<ChatMessage>) {
+    suspend fun persistChat(chatMessages: List<ChatMessage>) {
         if (chatMessages.isEmpty()) return
-
         val session = ChatSession(
             id = sessionId,
             title = sessionTitle,
             messages = chatMessages,
             updatedAt = System.currentTimeMillis()
         )
+        withContext(Dispatchers.IO) { ChatStorage.saveChat(context, session) }
+    }
 
-        ChatStorage.saveChat(context, session)
+    fun startNewChat() {
+        generationJob?.cancel()
+        messages = emptyList()
+        sessionId = UUID.randomUUID().toString()
+        sessionTitle = "New Chat"
+        inputText = ""
+        streamingText = ""
+        errorMessage = null
+        isGenerating = false
     }
 
     fun sendMessage() {
         val prompt = inputText.trim()
-
         if (prompt.isBlank() || isGenerating) return
-
         if (apiKey.isBlank()) {
-            onChangeApiKey()
+            onOpenSettings()
             return
         }
 
-        if (messages.isEmpty()) {
-            sessionTitle = prompt.take(40)
-        }
-
-        val userMessage = ChatMessage(
-            text = prompt,
-            isUser = true
-        )
-
-        val requestHistory = messages + userMessage
-
+        if (messages.isEmpty()) sessionTitle = prompt.take(48)
+        val requestHistory = messages + ChatMessage(text = prompt, isUser = true)
         messages = requestHistory
-        saveCurrentChat(requestHistory)
-
         inputText = ""
+        streamingText = ""
         errorMessage = null
         isGenerating = true
 
-        scope.launch {
+        generationJob = scope.launch {
             try {
-                val response = withContext(Dispatchers.IO) {
-                    GeminiApi.generateReply(
-                        apiKey = apiKey,
-                        history = requestHistory
-                    )
-                }
-
-                val updatedMessages = requestHistory + ChatMessage(
-                    text = response,
+                persistChat(requestHistory)
+                GeminiApi.streamReply(
+                    apiKey = apiKey,
+                    history = requestHistory,
+                    thinkingLevel = thinkingLevel,
+                    useGoogleSearch = useGoogleSearch,
+                    onDelta = { delta -> streamingText += delta }
+                )
+                val finalMessages = requestHistory + ChatMessage(
+                    text = streamingText.trim(),
                     isUser = false
                 )
-
-                messages = updatedMessages
-                saveCurrentChat(updatedMessages)
-
+                messages = finalMessages
+                streamingText = ""
+                persistChat(finalMessages)
+            } catch (cancelled: CancellationException) {
+                if (streamingText.isNotBlank()) {
+                    val partial = requestHistory + ChatMessage(
+                        text = streamingText.trim(),
+                        isUser = false
+                    )
+                    messages = partial
+                    streamingText = ""
+                    runCatching { persistChat(partial) }
+                }
+                throw cancelled
             } catch (e: Exception) {
-                messages = requestHistory
-                saveCurrentChat(requestHistory)
-
-                errorMessage = e.message
-                    ?: "Unable to connect. Please try again."
-
+                errorMessage = e.message ?: "Something went wrong. Please try again."
+                if (streamingText.isNotBlank()) {
+                    val partial = requestHistory + ChatMessage(
+                        text = streamingText.trim(),
+                        isUser = false
+                    )
+                    messages = partial
+                    streamingText = ""
+                    runCatching { persistChat(partial) }
+                } else {
+                    messages = requestHistory
+                }
             } finally {
                 isGenerating = false
+                generationJob = null
             }
         }
     }
 
-    LaunchedEffect(messages.size, isGenerating) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
-        }
+    val visibleMessages = if (streamingText.isNotEmpty()) {
+        messages + ChatMessage(text = streamingText, isUser = false)
+    } else messages
+
+    LaunchedEffect(visibleMessages.size, isGenerating) {
+        if (visibleMessages.isNotEmpty()) listState.animateScrollToItem(visibleMessages.lastIndex)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surface)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack) {
-                    Text("‹ Back")
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Column {
-                    Text(
-                        text = "ONE PIECE AI",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.primary
-                    )
-                    Text(
-                        text = "AI Assistant",
-                        fontSize = 11.sp,
-                        color = colors.onSurfaceVariant
-                    )
-                }
-            }
-
-            TextButton(onClick = onChangeApiKey) {
-                Text("API Key")
-            }
-        }
-
-        HorizontalDivider()
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            if (messages.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("✦", fontSize = 48.sp, color = colors.primary)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "How can I help you?",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.onBackground
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Ask me anything and let's get started.",
-                        fontSize = 14.sp,
-                        color = colors.onSurfaceVariant
-                    )
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    contentPadding = PaddingValues(vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    itemsIndexed(messages) { _, message ->
-                        if (message.text.isNotBlank()) {
-                            MessageItem(message = message)
-                        }
-                    }
-
-                    if (isGenerating) {
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "ONE PIECE AI is thinking...",
-                                    fontSize = 12.sp,
-                                    color = colors.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        errorMessage?.let { error ->
-            Text(
-                text = error,
-                color = colors.error,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(
-                    horizontal = 16.dp,
-                    vertical = 6.dp
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f),
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = colors.surface,
+                drawerContentColor = colors.onSurface
+            ) {
+                Spacer(Modifier.height(22.dp))
+                Text(
+                    "ONE PIECE AI",
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
+                    color = colors.primary,
+                    fontSize = 21.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
                 )
-            )
+                HorizontalDivider(color = colors.outline)
+                NavigationDrawerItem(
+                    label = { Text("New Chat") },
+                    icon = { Text("＋", color = colors.primary, fontSize = 20.sp) },
+                    selected = false,
+                    onClick = { scope.launch { drawerState.close() }; startNewChat() },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+                NavigationDrawerItem(
+                    label = { Text("Home") },
+                    icon = { Text("⌂", color = colors.primary, fontSize = 20.sp) },
+                    selected = false,
+                    onClick = { scope.launch { drawerState.close() }; onBack() },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+                NavigationDrawerItem(
+                    label = { Text("Chat History") },
+                    icon = { Text("◷", color = colors.primary, fontSize = 20.sp) },
+                    selected = false,
+                    onClick = { scope.launch { drawerState.close() }; onOpenHistory() },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+                NavigationDrawerItem(
+                    label = { Text("Settings & API Key") },
+                    icon = { Text("⚙", color = colors.primary, fontSize = 20.sp) },
+                    selected = false,
+                    onClick = { scope.launch { drawerState.close() }; onOpenSettings() },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+                NavigationDrawerItem(
+                    label = { Text("About") },
+                    icon = { Text("ⓘ", color = colors.primary, fontSize = 20.sp) },
+                    selected = false,
+                    onClick = { scope.launch { drawerState.close() }; onOpenAbout() },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "Your chat history stays on this device.",
+                    modifier = Modifier.padding(20.dp),
+                    color = colors.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+            }
         }
-
-        Surface(
-            color = colors.surface,
-            shadowElevation = 6.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .height(58.dp)
+                    .background(colors.surface)
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BasicTextField(
-                    value = inputText,
-                    onValueChange = { inputText = it },
-                    modifier = Modifier
-                        .weight(1f)
-                        .background(
-                            colors.surfaceVariant,
-                            RoundedCornerShape(24.dp)
+                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                    Text("☰", fontSize = 24.sp, color = colors.onSurface)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "ONE PIECE AI",
+                        fontSize = 16.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                        color = colors.onSurface
+                    )
+                    Text(GeminiApi.MODEL_NAME, fontSize = 10.sp, color = colors.onSurfaceVariant)
+                }
+                Box {
+                    TextButton(onClick = { modeMenuExpanded = true }) {
+                        Text(
+                            when (thinkingLevel) {
+                                "LOW" -> "QUICK"
+                                "HIGH" -> "DEEP"
+                                else -> "SMART"
+                            },
+                            color = colors.primary,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                         )
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    enabled = !isGenerating,
-                    textStyle = TextStyle(
-                        color = colors.onSurface,
-                        fontSize = 15.sp
-                    ),
-                    keyboardOptions = KeyboardOptions(
-                        imeAction = ImeAction.Send
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onSend = { sendMessage() }
-                    ),
-                    decorationBox = { innerTextField ->
-                        Box {
-                            if (inputText.isEmpty()) {
-                                Text(
-                                    text = "Message ONE PIECE AI...",
-                                    color = colors.onSurfaceVariant,
-                                    fontSize = 14.sp
-                                )
-                            }
-                            innerTextField()
+                    }
+                    DropdownMenu(
+                        expanded = modeMenuExpanded,
+                        onDismissRequest = { modeMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Quick · Faster replies") },
+                            onClick = { thinkingLevel = "LOW"; modeMenuExpanded = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Smart · Balanced") },
+                            onClick = { thinkingLevel = "MEDIUM"; modeMenuExpanded = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Deep · More reasoning") },
+                            onClick = { thinkingLevel = "HIGH"; modeMenuExpanded = false }
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = colors.outline)
+
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (visibleMessages.isEmpty()) {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 26.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceVariant) {
+                            Text("✦", modifier = Modifier.padding(18.dp), color = colors.primary, fontSize = 34.sp)
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            "What can I help with?",
+                            color = colors.onBackground,
+                            fontSize = 23.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Ask a question, solve a problem, or explore an idea.",
+                            color = colors.onSurfaceVariant,
+                            fontSize = 13.sp
+                        )
+                        Spacer(Modifier.height(22.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SuggestionChip(
+                                onClick = { inputText = "Explain a difficult topic in simple words." },
+                                label = { Text("Explain") }
+                            )
+                            SuggestionChip(
+                                onClick = { inputText = "Help me solve this step by step: " },
+                                label = { Text("Solve") }
+                            )
                         }
                     }
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                IconButton(
-                    onClick = {
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message")
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                        contentPadding = PaddingValues(vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        itemsIndexed(visibleMessages, key = { index, _ -> index }) { _, message ->
+                            MessageItem(message = message)
                         }
-                        try {
-                            voiceInput.launch(intent)
-                        } catch (_: Exception) {
-                            errorMessage = "Voice input is not available on this device."
+                        if (isGenerating && streamingText.isBlank()) {
+                            item {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(start = 6.dp, top = 4.dp)
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("Thinking…", color = colors.onSurfaceVariant, fontSize = 12.sp)
+                                }
+                            }
                         }
-                    },
-                    enabled = !isGenerating
-                ) {
-                    Text("🎙", fontSize = 20.sp)
+                    }
                 }
+            }
 
-                Button(
-                    onClick = { sendMessage() },
-                    enabled = inputText.isNotBlank() && !isGenerating,
-                    modifier = Modifier.size(52.dp),
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(0.dp)
+            errorMessage?.let {
+                Text(
+                    it,
+                    color = colors.error,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)
+                )
+            }
+
+            Surface(color = colors.surface, shadowElevation = 8.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding()
+                        .padding(horizontal = 10.dp, vertical = 9.dp)
                 ) {
-                    Text("➤", fontSize = 22.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = useGoogleSearch,
+                            onClick = { useGoogleSearch = !useGoogleSearch },
+                            label = { Text("Web Search", fontSize = 11.sp) },
+                            leadingIcon = { Text("◎", fontSize = 14.sp) }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Live sources when enabled", color = colors.onSurfaceVariant, fontSize = 10.sp)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        OutlinedTextField(
+                            value = inputText,
+                            onValueChange = { inputText = it },
+                            modifier = Modifier.weight(1f),
+                            enabled = !isGenerating,
+                            placeholder = { Text("Message ONE PIECE AI…") },
+                            shape = RoundedCornerShape(24.dp),
+                            maxLines = 5,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { sendMessage() })
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        IconButton(
+                            onClick = {
+                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message")
+                                }
+                                try { voiceInput.launch(intent) } catch (_: Exception) {
+                                    errorMessage = "Voice input is not available on this device."
+                                }
+                            },
+                            enabled = !isGenerating
+                        ) {
+                            Text("🎙", fontSize = 20.sp)
+                        }
+                        Button(
+                            onClick = { if (isGenerating) generationJob?.cancel() else sendMessage() },
+                            enabled = isGenerating || inputText.isNotBlank(),
+                            modifier = Modifier.size(48.dp),
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
+                            Text(
+                                if (isGenerating) "■" else "↑",
+                                fontSize = 20.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                            )
+                        }
+                    }
                 }
             }
         }

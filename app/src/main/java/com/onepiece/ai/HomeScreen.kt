@@ -34,10 +34,13 @@ fun HomeScreen(
     var prompt by remember { mutableStateOf("") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    val colors = MaterialTheme.colorScheme
-    val voiceInput = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    val voiceInput = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!spoken.isNullOrBlank()) prompt = listOf(prompt, spoken).filter { it.isNotBlank() }.joinToString(" ")
+        if (!spoken.isNullOrBlank()) {
+            prompt = listOf(prompt, spoken).filter { it.isNotBlank() }.joinToString(" ")
+        }
     }
 
     ModalNavigationDrawer(
@@ -48,10 +51,10 @@ fun HomeScreen(
                 drawerContainerColor = Color(0xFF101014),
                 drawerContentColor = Color.White
             ) {
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(26.dp))
                 Text(
                     "ONE PIECE AI",
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp),
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
                     color = Color(0xFFB794F6),
                     fontSize = 21.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -66,7 +69,7 @@ fun HomeScreen(
                     scope.launch { drawerState.close() }
                     onOpenHistory()
                 }
-                DrawerEntry("⚙", "Settings") {
+                DrawerEntry("⚙", "Settings & API Key") {
                     scope.launch { drawerState.close() }
                     onOpenSettings()
                 }
@@ -76,7 +79,7 @@ fun HomeScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "Your AI companion",
+                    "Your ideas. One intelligent assistant.",
                     modifier = Modifier.padding(22.dp),
                     color = Color(0xFF888895),
                     fontSize = 12.sp
@@ -85,16 +88,12 @@ fun HomeScreen(
         }
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = Modifier.fillMaxSize()
                 .background(Color.Black)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp)
-                    .padding(horizontal = 10.dp),
+                modifier = Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { scope.launch { drawerState.open() } }) {
@@ -102,21 +101,39 @@ fun HomeScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "ONE PIECE",
+                    "ONE PIECE AI",
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.sp
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onOpenChat) {
+                    Text("＋", color = Color(0xFFB794F6), fontSize = 24.sp)
+                }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(shape = RoundedCornerShape(28.dp), color = Color(0xFF17131F)) {
+                    Text("✦", modifier = Modifier.padding(20.dp), color = Color(0xFFB794F6), fontSize = 38.sp)
+                }
+                Spacer(Modifier.height(20.dp))
+                Text("Ask anything.", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Think clearly. Create boldly. Learn something new.",
+                    color = Color(0xFF92929D),
+                    fontSize = 13.sp
+                )
+            }
+            Spacer(Modifier.weight(1f))
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)
                     .background(Color(0xFF17171D), RoundedCornerShape(28.dp))
                     .padding(start = 18.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -128,14 +145,12 @@ fun HomeScreen(
                     textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(
-                        onSend = {
-                            if (prompt.isNotBlank()) onStartChat(prompt.trim())
-                        }
+                        onSend = { if (prompt.isNotBlank()) onStartChat(prompt.trim()) }
                     ),
                     decorationBox = { inner ->
                         Box {
                             if (prompt.isEmpty()) {
-                                Text("Message ONE PIECE AI...", color = Color(0xFF92929D), fontSize = 14.sp)
+                                Text("Message ONE PIECE AI…", color = Color(0xFF92929D), fontSize = 14.sp)
                             }
                             inner()
                         }
@@ -147,19 +162,13 @@ fun HomeScreen(
                             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                             putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message")
                         }
-                        try {
-                            voiceInput.launch(intent)
-                        } catch (_: Exception) {
-                            prompt = prompt
-                        }
+                        try { voiceInput.launch(intent) } catch (_: Exception) { }
                     }
                 ) {
                     Text("🎙", color = Color.White, fontSize = 19.sp)
                 }
                 IconButton(
-                    onClick = {
-                        if (prompt.isNotBlank()) onStartChat(prompt.trim())
-                    },
+                    onClick = { if (prompt.isNotBlank()) onStartChat(prompt.trim()) },
                     enabled = prompt.isNotBlank(),
                     modifier = Modifier.size(44.dp).background(
                         if (prompt.isNotBlank()) Color(0xFF7C3AED) else Color(0xFF383841),
@@ -174,11 +183,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun DrawerEntry(
-    icon: String,
-    label: String,
-    onClick: () -> Unit
-) {
+private fun DrawerEntry(icon: String, label: String, onClick: () -> Unit) {
     NavigationDrawerItem(
         icon = { Text(icon, fontSize = 20.sp, color = Color(0xFFB794F6)) },
         label = { Text(label, color = Color.White, fontSize = 15.sp) },

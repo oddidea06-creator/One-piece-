@@ -1,4 +1,3 @@
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,22 +12,18 @@ android {
         applicationId = "com.onepiece.ai"
         minSdk = 23
         targetSdk = 35
-
-        versionCode = 11
-        versionName = "2.0"
+        versionCode = 12
+        versionName = "3.0"
     }
 
     signingConfigs {
         create("stable") {
             storeFile = file("onepiece-release.jks")
-            storePassword =
-                System.getenv("KEYSTORE_PASSWORD") ?: ""
-            keyAlias =
-                System.getenv("KEY_ALIAS") ?: ""
-            keyPassword =
-                System.getenv("KEY_PASSWORD")
-                    ?: System.getenv("KEYSTORE_PASSWORD")
-                    ?: ""
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
+            keyAlias = System.getenv("KEY_ALIAS") ?: ""
+            keyPassword = System.getenv("KEY_PASSWORD")
+                ?: System.getenv("KEYSTORE_PASSWORD")
+                ?: ""
         }
     }
 
@@ -36,7 +31,6 @@ android {
         debug {
             // Use Android's default debug signing.
         }
-
         release {
             signingConfig = signingConfigs.getByName("stable")
             isMinifyEnabled = false
@@ -53,22 +47,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    kotlinOptions { jvmTarget = "17" }
 }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
-
     implementation("androidx.activity:activity-compose:1.10.1")
-
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    implementation(
-        platform("androidx.compose:compose-bom:2024.12.01")
-    )
-
+    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
