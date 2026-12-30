@@ -69,7 +69,8 @@ fun OnePieceApp() {
             },
             onChangeApiKey = {
                 currentScreen = AppScreen.API_KEY.name
-            }
+            },
+            initialSession = selectedChat
         )
 
         AppScreen.SETTINGS.name -> SettingsScreen(
