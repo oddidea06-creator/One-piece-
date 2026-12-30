@@ -11,11 +11,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -54,17 +52,53 @@ class MainActivity : ComponentActivity() {
     private var pendingApkUrl: String? = null
 
     private var updateUiState by mutableStateOf<UpdateUiState?>(null)
+    private var connectedApiKey by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContent {
-            OnePieceApp(
-                onUpdateClick = { checkForUpdate() },
-                updateState = updateUiState,
-                onConfirmUpdate = { startApkDownload() },
-                onDismissUpdate = { updateUiState = null }
-            )
+            val currentKey = connectedApiKey
+
+            if (currentKey == null) {
+                GeminiKeyLoginScreen { enteredKey ->
+                    lifecycleScope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            GeminiApi.generateReply(
+                                enteredKey,
+                                "Reply with exactly: OK"
+                            )
+                        }
+
+                        if (result.startsWith("Error:")) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Connection failed: ${result.removePrefix("Error:").trim()}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else {
+                            connectedApiKey = enteredKey
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Gemini connected successfully!",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+            } else {
+                OnePieceApp(
+                    onUpdateClick = { checkForUpdate() },
+                    updateState = updateUiState,
+                    onConfirmUpdate = { startApkDownload() },
+                    onDismissUpdate = { updateUiState = null },
+                    onSendMessage = { question ->
+                        withContext(Dispatchers.IO) {
+                            GeminiApi.generateReply(currentKey, question)
+                        }
+                    }
+                )
+            }
         }
     }
 
@@ -106,7 +140,6 @@ class MainActivity : ComponentActivity() {
 
                 if (latestVersion > BuildConfig.VERSION_CODE) {
                     pendingApkUrl = apkUrl
-
                     updateUiState = UpdateUiState(
                         versionName = versionName,
                         changelog = changelog
@@ -119,7 +152,6 @@ class MainActivity : ComponentActivity() {
                         Toast.LENGTH_LONG
                     ).show()
                 }
-
             } catch (e: Exception) {
                 updateUiState = UpdateUiState(
                     error = "Update check failed: ${e.message}"
@@ -130,10 +162,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startApkDownload() {
         val url = pendingApkUrl ?: return
-
-        lifecycleScope.launch {
-            downloadApk(url)
-        }
+        lifecycleScope.launch { downloadApk(url) }
     }
 
     private suspend fun downloadApk(apkUrl: String) {
@@ -176,9 +205,7 @@ class MainActivity : ComponentActivity() {
 
                                 val percent = if (totalBytes > 0) {
                                     ((downloaded * 100) / totalBytes).toInt()
-                                } else {
-                                    0
-                                }
+                                } else 0
 
                                 withContext(Dispatchers.Main) {
                                     updateUiState = UpdateUiState(
@@ -198,7 +225,6 @@ class MainActivity : ComponentActivity() {
 
             apkFile = file
             updateUiState = null
-
             installApk()
 
         } catch (e: Exception) {
@@ -245,7 +271,6 @@ class MainActivity : ComponentActivity() {
             }
 
             startActivity(intent)
-
         } catch (e: Exception) {
             updateUiState = UpdateUiState(
                 error = "Installer error: ${e.message}"
@@ -259,7 +284,8 @@ fun OnePieceApp(
     onUpdateClick: () -> Unit,
     updateState: UpdateUiState?,
     onConfirmUpdate: () -> Unit,
-    onDismissUpdate: () -> Unit
+    onDismissUpdate: () -> Unit,
+    onSendMessage: suspend (String) -> String
 ) {
     val bg = Color(0xFF080A12)
     val panel = Color(0xFF171A2A)
@@ -268,6 +294,8 @@ fun OnePieceApp(
 
     val messages = remember { mutableStateListOf<ChatMessage>() }
     var input by remember { mutableStateOf("") }
+    var isSending by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -286,7 +314,6 @@ fun OnePieceApp(
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp)
             ) {
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -337,33 +364,25 @@ fun OnePieceApp(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            secondary,
-                            RoundedCornerShape(24.dp)
-                        )
+                        .background(secondary, RoundedCornerShape(24.dp))
                         .padding(22.dp)
                 ) {
                     Column {
                         Text("🏴‍☠️", fontSize = 42.sp)
-
                         Spacer(Modifier.height(12.dp))
-
                         Text(
                             "WELCOME TO",
                             color = accent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
-
                         Text(
                             "ONE PIECE AI",
                             color = Color.White,
                             fontSize = 27.sp,
                             fontWeight = FontWeight.Black
                         )
-
                         Spacer(Modifier.height(8.dp))
-
                         Text(
                             "Your world of creativity starts here.",
                             color = Color.LightGray,
@@ -397,10 +416,7 @@ fun OnePieceApp(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 6.dp)
-                            .background(
-                                panel,
-                                RoundedCornerShape(18.dp)
-                            )
+                            .background(panel, RoundedCornerShape(18.dp))
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -474,6 +490,14 @@ fun OnePieceApp(
                     }
                 }
 
+                if (isSending) {
+                    Text(
+                        "Gemini is thinking...",
+                        color = accent,
+                        fontSize = 13.sp
+                    )
+                }
+
                 if (messages.isEmpty()) {
                     Text(
                         "Ask anything. Your AI journey starts here.",
@@ -487,10 +511,7 @@ fun OnePieceApp(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            panel,
-                            RoundedCornerShape(20.dp)
-                        )
+                        .background(panel, RoundedCornerShape(20.dp))
                         .padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -519,20 +540,25 @@ fun OnePieceApp(
                     Button(
                         onClick = {
                             val question = input.trim()
-                            if (question.isNotEmpty()) {
-                                messages.add(
-                                    ChatMessage(question, true)
-                                )
-                                messages.add(
-                                    ChatMessage(
-                                        "Gemini AI connection will be added next.",
-                                        false
-                                    )
-                                )
+
+                            if (question.isNotEmpty() && !isSending) {
+                                messages.add(ChatMessage(question, true))
                                 input = ""
+                                isSending = true
+
+                                scope.launch {
+                                    val answer = try {
+                                        onSendMessage(question)
+                                    } catch (e: Exception) {
+                                        "Error: ${e.message ?: "Request failed"}"
+                                    }
+
+                                    messages.add(ChatMessage(answer, false))
+                                    isSending = false
+                                }
                             }
                         },
-                        enabled = input.isNotBlank(),
+                        enabled = input.isNotBlank() && !isSending,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = accent
                         ),
@@ -579,9 +605,7 @@ fun OnePieceApp(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         when {
-                            state.error != null -> {
-                                Text(state.error)
-                            }
+                            state.error != null -> Text(state.error)
 
                             state.downloading -> {
                                 Text(
@@ -594,18 +618,14 @@ fun OnePieceApp(
 
                                 if (state.changelog.isEmpty()) {
                                     LinearProgressIndicator(
-                                        progress = {
-                                            state.progress / 100f
-                                        },
+                                        progress = { state.progress / 100f },
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
                             }
 
                             else -> {
-                                Text(
-                                    "Version ${state.versionName} is available."
-                                )
+                                Text("Version ${state.versionName} is available.")
                                 Text("What's new:\n${state.changelog}")
                             }
                         }
