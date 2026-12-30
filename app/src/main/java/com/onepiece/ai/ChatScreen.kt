@@ -16,38 +16,55 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 @Composable
 fun ChatScreen(
     apiKey: String,
     onBack: () -> Unit,
-    onChangeApiKey: () -> Unit
+    onChangeApiKey: () -> Unit,
+    initialSession: ChatSession? = null
 ) {
-    var messages by remember {
-        mutableStateOf<List<ChatMessage>>(emptyList())
+    var messages by remember(initialSession?.id) {
+        mutableStateOf(initialSession?.messages ?: emptyList())
     }
 
-    var inputText by remember {
-        mutableStateOf("")
+    var sessionId by remember(initialSession?.id) {
+        mutableStateOf(initialSession?.id ?: UUID.randomUUID().toString())
     }
 
-    var isGenerating by remember {
-        mutableStateOf(false)
+    var sessionTitle by remember(initialSession?.id) {
+        mutableStateOf(initialSession?.title ?: "New Chat")
     }
 
-    var errorMessage by remember {
-        mutableStateOf<String?>(null)
-    }
+    var inputText by remember { mutableStateOf("") }
+    var isGenerating by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val colors = MaterialTheme.colorScheme
+
+    fun saveCurrentChat(chatMessages: List<ChatMessage>) {
+        if (chatMessages.isEmpty()) return
+
+        val session = ChatSession(
+            id = sessionId,
+            title = sessionTitle,
+            messages = chatMessages,
+            updatedAt = System.currentTimeMillis()
+        )
+
+        ChatStorage.saveChat(context, session)
+    }
 
     fun sendMessage() {
         val prompt = inputText.trim()
@@ -59,6 +76,10 @@ fun ChatScreen(
             return
         }
 
+        if (messages.isEmpty()) {
+            sessionTitle = prompt.take(40)
+        }
+
         val userMessage = ChatMessage(
             text = prompt,
             isUser = true
@@ -66,10 +87,8 @@ fun ChatScreen(
 
         val requestHistory = messages + userMessage
 
-        messages = requestHistory + ChatMessage(
-            text = "",
-            isUser = false
-        )
+        messages = requestHistory
+        saveCurrentChat(requestHistory)
 
         inputText = ""
         errorMessage = null
@@ -84,13 +103,17 @@ fun ChatScreen(
                     )
                 }
 
-                messages = requestHistory + ChatMessage(
+                val updatedMessages = requestHistory + ChatMessage(
                     text = response,
                     isUser = false
                 )
 
+                messages = updatedMessages
+                saveCurrentChat(updatedMessages)
+
             } catch (e: Exception) {
                 messages = requestHistory
+                saveCurrentChat(requestHistory)
 
                 errorMessage = e.message
                     ?: "Unable to connect. Please try again."
@@ -103,9 +126,7 @@ fun ChatScreen(
 
     LaunchedEffect(messages.size, isGenerating) {
         if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(
-                messages.lastIndex
-            )
+            listState.animateScrollToItem(messages.lastIndex)
         }
     }
 
@@ -114,9 +135,6 @@ fun ChatScreen(
             .fillMaxSize()
             .background(colors.background)
     ) {
-
-        // HEADER
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -125,9 +143,7 @@ fun ChatScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onBack) {
                     Text("‹ Back")
                 }
@@ -138,10 +154,9 @@ fun ChatScreen(
                     Text(
                         text = "ONE PIECE AI",
                         fontSize = 17.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        fontWeight = FontWeight.Bold,
                         color = colors.primary
                     )
-
                     Text(
                         text = "AI Assistant",
                         fontSize = 11.sp,
@@ -157,8 +172,6 @@ fun ChatScreen(
 
         HorizontalDivider()
 
-        // MESSAGE LIST
-
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -171,23 +184,15 @@ fun ChatScreen(
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = "✦",
-                        fontSize = 48.sp,
-                        color = colors.primary
-                    )
-
+                    Text("✦", fontSize = 48.sp, color = colors.primary)
                     Spacer(modifier = Modifier.height(12.dp))
-
                     Text(
                         text = "How can I help you?",
                         fontSize = 22.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        fontWeight = FontWeight.Bold,
                         color = colors.onBackground
                     )
-
                     Spacer(modifier = Modifier.height(8.dp))
-
                     Text(
                         text = "Ask me anything and let's get started.",
                         fontSize = 14.sp,
@@ -219,9 +224,7 @@ fun ChatScreen(
                                     modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp
                                 )
-
                                 Spacer(modifier = Modifier.width(10.dp))
-
                                 Text(
                                     text = "ONE PIECE AI is thinking...",
                                     fontSize = 12.sp,
@@ -233,8 +236,6 @@ fun ChatScreen(
                 }
             }
         }
-
-        // ERROR MESSAGE
 
         errorMessage?.let { error ->
             Text(
@@ -248,8 +249,6 @@ fun ChatScreen(
             )
         }
 
-        // MESSAGE INPUT
-
         Surface(
             color = colors.surface,
             shadowElevation = 6.dp
@@ -262,19 +261,14 @@ fun ChatScreen(
             ) {
                 BasicTextField(
                     value = inputText,
-                    onValueChange = {
-                        inputText = it
-                    },
+                    onValueChange = { inputText = it },
                     modifier = Modifier
                         .weight(1f)
                         .background(
                             colors.surfaceVariant,
                             RoundedCornerShape(24.dp)
                         )
-                        .padding(
-                            horizontal = 16.dp,
-                            vertical = 14.dp
-                        ),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     enabled = !isGenerating,
                     textStyle = TextStyle(
                         color = colors.onSurface,
@@ -284,9 +278,7 @@ fun ChatScreen(
                         imeAction = ImeAction.Send
                     ),
                     keyboardActions = KeyboardActions(
-                        onSend = {
-                            sendMessage()
-                        }
+                        onSend = { sendMessage() }
                     ),
                     decorationBox = { innerTextField ->
                         Box {
@@ -297,7 +289,6 @@ fun ChatScreen(
                                     fontSize = 14.sp
                                 )
                             }
-
                             innerTextField()
                         }
                     }
@@ -306,18 +297,13 @@ fun ChatScreen(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Button(
-                    onClick = {
-                        sendMessage()
-                    },
+                    onClick = { sendMessage() },
                     enabled = inputText.isNotBlank() && !isGenerating,
                     modifier = Modifier.size(52.dp),
                     shape = CircleShape,
                     contentPadding = PaddingValues(0.dp)
                 ) {
-                    Text(
-                        text = "➤",
-                        fontSize = 22.sp
-                    )
+                    Text("➤", fontSize = 22.sp)
                 }
             }
         }
