@@ -25,7 +25,6 @@ object GeminiApi {
                 connectTimeout = 20000
                 readTimeout = 60000
                 doOutput = true
-
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("x-goog-api-key", apiKey)
             }
@@ -47,21 +46,21 @@ object GeminiApi {
             }
 
             connection.outputStream.use { output ->
-                output.write(requestBody.toString().toByteArray(Charsets.UTF_8))
+                output.write(
+                    requestBody.toString().toByteArray(Charsets.UTF_8)
+                )
             }
 
             val statusCode = connection.responseCode
-
-            val responseStream = if (statusCode in 200..299) {
+            val stream = if (statusCode in 200..299) {
                 connection.inputStream
             } else {
                 connection.errorStream
             }
 
-            val responseText = responseStream
-                ?.bufferedReader()
-                ?.use { it.readText() }
-                ?: ""
+            val responseText = stream?.bufferedReader()?.use {
+                it.readText()
+            } ?: ""
 
             if (statusCode !in 200..299) {
                 val message = try {
@@ -76,14 +75,27 @@ object GeminiApi {
             }
 
             val responseJson = JSONObject(responseText)
+            val candidates = responseJson.optJSONArray("candidates")
+                ?: throw Exception("Gemini returned no response.")
 
-            responseJson
-                .getJSONArray("candidates")
+            if (candidates.length() == 0) {
+                throw Exception("Gemini returned an empty response.")
+            }
+
+            val parts = candidates
                 .getJSONObject(0)
                 .getJSONObject("content")
                 .getJSONArray("parts")
-                .getJSONObject(0)
-                .getString("text")
+
+            val answer = StringBuilder()
+
+            for (i in 0 until parts.length()) {
+                answer.append(parts.getJSONObject(i).optString("text"))
+            }
+
+            answer.toString().ifBlank {
+                "Gemini returned an empty response."
+            }
 
         } catch (e: Exception) {
             "Error: ${e.message ?: "Unable to connect to Gemini"}"
