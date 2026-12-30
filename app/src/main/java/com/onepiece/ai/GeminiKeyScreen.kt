@@ -1,6 +1,8 @@
 
 package com.onepiece.ai
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -22,7 +25,6 @@ fun GeminiKeyScreen(
     onSave: (String) -> Unit,
     onBack: () -> Unit
 ) {
-
     var apiKey by remember(currentApiKey) {
         mutableStateOf(currentApiKey)
     }
@@ -36,6 +38,7 @@ fun GeminiKeyScreen(
     }
 
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
 
     Column(
         modifier = Modifier
@@ -44,19 +47,11 @@ fun GeminiKeyScreen(
             .padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-
-        // =================================
-        // HEADER
-        // =================================
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-
-            TextButton(
-                onClick = onBack
-            ) {
+            TextButton(onClick = onBack) {
                 Text("‹ Back")
             }
 
@@ -72,20 +67,12 @@ fun GeminiKeyScreen(
 
         Spacer(modifier = Modifier.height(45.dp))
 
-        // =================================
-        // ICON
-        // =================================
-
         Surface(
             modifier = Modifier.size(86.dp),
             shape = RoundedCornerShape(26.dp),
             color = colors.primaryContainer
         ) {
-
-            Box(
-                contentAlignment = Alignment.Center
-            ) {
-
+            Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = "✦",
                     fontSize = 45.sp,
@@ -95,10 +82,6 @@ fun GeminiKeyScreen(
         }
 
         Spacer(modifier = Modifier.height(22.dp))
-
-        // =================================
-        // TITLE
-        // =================================
 
         Text(
             text = "Connect Gemini AI",
@@ -117,10 +100,6 @@ fun GeminiKeyScreen(
         )
 
         Spacer(modifier = Modifier.height(32.dp))
-
-        // =================================
-        // API KEY INPUT
-        // =================================
 
         OutlinedTextField(
             value = apiKey,
@@ -146,25 +125,17 @@ fun GeminiKeyScreen(
                 keyboardType = KeyboardType.Password
             ),
             trailingIcon = {
-
                 TextButton(
                     onClick = {
                         showApiKey = !showApiKey
                     }
                 ) {
-                    Text(
-                        if (showApiKey) "Hide" else "Show"
-                    )
+                    Text(if (showApiKey) "Hide" else "Show")
                 }
             }
         )
 
-        // =================================
-        // ERROR MESSAGE
-        // =================================
-
         errorMessage?.let { error ->
-
             Text(
                 text = error,
                 color = colors.error,
@@ -177,13 +148,8 @@ fun GeminiKeyScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // =================================
-        // CONNECT BUTTON
-        // =================================
-
         Button(
             onClick = {
-
                 val cleanKey = apiKey.trim()
 
                 if (cleanKey.isBlank()) {
@@ -197,7 +163,6 @@ fun GeminiKeyScreen(
                 .height(54.dp),
             shape = RoundedCornerShape(15.dp)
         ) {
-
             Text(
                 text = "Connect Gemini",
                 fontSize = 16.sp,
@@ -207,10 +172,6 @@ fun GeminiKeyScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // =================================
-        // INFORMATION
-        // =================================
-
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -218,11 +179,9 @@ fun GeminiKeyScreen(
                 containerColor = colors.surfaceVariant
             )
         ) {
-
             Column(
                 modifier = Modifier.padding(16.dp)
             ) {
-
                 Text(
                     text = "Where can I get an API Key?",
                     fontWeight = FontWeight.Bold,
@@ -243,15 +202,11 @@ fun GeminiKeyScreen(
 
                 TextButton(
                     onClick = {
-                        val intent = android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(
-                                "https://aistudio.google.com/apikey"
-                            )
+                        val intent = Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://aistudio.google.com/apikey")
                         )
-
-                        // Opening the official API key page
-                        // is handled by the Android host Activity.
+                        context.startActivity(intent)
                     }
                 ) {
                     Text("Google AI Studio API Keys")
