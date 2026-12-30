@@ -1,6 +1,6 @@
+
 package com.onepiece.ai
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -14,27 +14,34 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 
 data class ChatMessage(
     val text: String,
@@ -87,7 +94,7 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(
                                 this@MainActivity,
                                 "Gemini API key saved.",
-                                Toast.LENGTH_LONG
+                                Toast.LENGTH_SHORT
                             ).show()
                         }
                     }
@@ -129,7 +136,9 @@ class MainActivity : ComponentActivity() {
 
                     try {
                         val json = connection.inputStream
-                            .bufferedReader().use { it.readText() }
+                            .bufferedReader()
+                            .use { it.readText() }
+
                         JSONObject(json)
                     } finally {
                         connection.disconnect()
@@ -138,27 +147,32 @@ class MainActivity : ComponentActivity() {
 
                 val latestVersion = result.getInt("versionCode")
                 val versionName = result.optString(
-                    "versionName", latestVersion.toString()
+                    "versionName",
+                    latestVersion.toString()
                 )
                 val changelog = result.optString(
-                    "changelog", "Performance improvements."
+                    "changelog",
+                    "Performance improvements."
                 )
                 val apkUrl = result.getString("apkUrl")
 
                 if (latestVersion > BuildConfig.VERSION_CODE) {
                     pendingApkUrl = apkUrl
+
                     updateUiState = UpdateUiState(
                         versionName = versionName,
                         changelog = changelog
                     )
                 } else {
                     updateUiState = null
+
                     Toast.makeText(
                         this@MainActivity,
                         "Your app is already up to date.",
-                        Toast.LENGTH_LONG
+                        Toast.LENGTH_SHORT
                     ).show()
                 }
+
             } catch (e: Exception) {
                 updateUiState = UpdateUiState(
                     error = "Update check failed: ${e.message}"
@@ -169,7 +183,9 @@ class MainActivity : ComponentActivity() {
 
     private fun startApkDownload() {
         val url = pendingApkUrl ?: return
-        lifecycleScope.launch { downloadApk(url) }
+        lifecycleScope.launch {
+            downloadApk(url)
+        }
     }
 
     private suspend fun downloadApk(apkUrl: String) {
@@ -192,7 +208,8 @@ class MainActivity : ComponentActivity() {
                     ) ?: filesDir
 
                     val outputFile = File(
-                        directory, "one-piece-ai-update.apk"
+                        directory,
+                        "one-piece-ai-update.apk"
                     )
 
                     val totalBytes = connection.contentLengthLong
@@ -211,7 +228,9 @@ class MainActivity : ComponentActivity() {
 
                                 val percent = if (totalBytes > 0) {
                                     ((downloaded * 100) / totalBytes).toInt()
-                                } else 0
+                                } else {
+                                    0
+                                }
 
                                 withContext(Dispatchers.Main) {
                                     updateUiState = UpdateUiState(
@@ -222,6 +241,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+
                     outputFile
                 } finally {
                     connection.disconnect()
@@ -258,6 +278,7 @@ class MainActivity : ComponentActivity() {
                 "Allow installs from this app, then return.",
                 Toast.LENGTH_LONG
             ).show()
+
             return
         }
 
@@ -278,6 +299,7 @@ class MainActivity : ComponentActivity() {
             }
 
             startActivity(intent)
+
         } catch (e: Exception) {
             updateUiState = UpdateUiState(
                 error = "Installer error: ${e.message}"
@@ -293,7 +315,7 @@ private val AppMuted = Color(0xFF999999)
 private val AppBorder = Color(0xFF303030)
 
 @Composable
-fun OnePieceApp(
+private fun OnePieceApp(
     onUpdateClick: () -> Unit,
     updateState: UpdateUiState?,
     onConfirmUpdate: () -> Unit,
@@ -304,36 +326,34 @@ fun OnePieceApp(
     ) -> String
 ) {
     val context = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
 
-    val savedChats = remember {
-        mutableStateListOf<ChatSession>().apply {
-            addAll(ChatStorage.getChats(context))
-        }
+    var chats by remember {
+        mutableStateOf(ChatStorage.getChats(context))
     }
 
     var activeChatId by remember {
-        mutableStateOf(System.currentTimeMillis().toString())
+        mutableStateOf(chats.firstOrNull()?.id ?: UUID.randomUUID().toString())
     }
 
-    val messages = remember {
+    var messages by remember {
         mutableStateListOf<ChatMessage>()
     }
 
-    var messageInput by remember { mutableStateOf("") }
+    var inputText by remember { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
-    var chatError by remember { mutableStateOf<String?>(null) }
-    var failedConversation by remember {
-        mutableStateOf<List<ChatMessage>?>(null)
-    }
+    var showDeleteDialog by remember { mutableStateOf<String?>(null) }
 
-    val scope = rememberCoroutineScope()
+    var requestJob by remember { mutableStateOf<Job?>(null) }
 
     fun saveCurrentChat() {
         if (messages.isEmpty()) return
 
-        val firstMessage = messages.firstOrNull { it.isUser }
-            ?.text ?: "New Chat"
+        val firstMessage = messages.firstOrNull { it.isUser }?.text
+            ?: "New Chat"
 
         val title = firstMessage
             .replace("\n", " ")
@@ -349,28 +369,24 @@ fun OnePieceApp(
             updatedAt = System.currentTimeMillis()
         )
 
-        ChatStorage.saveChat(context, session)
+        val updated = chats
+            .filterNot { it.id == activeChatId }
+            .toMutableList()
 
-        val oldIndex = savedChats.indexOfFirst {
-            it.id == activeChatId
-        }
+        updated.add(0, session)
 
-        if (oldIndex >= 0) {
-            savedChats.removeAt(oldIndex)
-        }
-
-        savedChats.add(0, session)
+        chats = updated
+        ChatStorage.saveChats(context, chats)
     }
 
     fun createNewChat() {
         if (isSending) return
 
         saveCurrentChat()
+
+        activeChatId = UUID.randomUUID().toString()
         messages.clear()
-        messageInput = ""
-        chatError = null
-        failedConversation = null
-        activeChatId = System.currentTimeMillis().toString()
+        inputText = ""
         showHistory = false
     }
 
@@ -378,85 +394,120 @@ fun OnePieceApp(
         if (isSending) return
 
         saveCurrentChat()
+
         activeChatId = chat.id
         messages.clear()
         messages.addAll(chat.messages)
-        messageInput = ""
-        chatError = null
-        failedConversation = null
+
+        inputText = ""
         showHistory = false
     }
 
-    fun deleteChat(chat: ChatSession) {
-        ChatStorage.deleteChat(context, chat.id)
-        savedChats.removeAll { it.id == chat.id }
+    fun deleteChat(chatId: String) {
+        chats = chats.filterNot { it.id == chatId }
+        ChatStorage.deleteChat(context, chatId)
+        showDeleteDialog = null
 
-        if (activeChatId == chat.id) {
+        if (activeChatId == chatId) {
+            activeChatId = UUID.randomUUID().toString()
             messages.clear()
-            activeChatId = System.currentTimeMillis().toString()
-            chatError = null
-            failedConversation = null
         }
     }
 
-    fun sendConversation(conversation: List<ChatMessage>) {
-        if (isSending) return
+    fun sendMessage() {
+        val prompt = inputText.trim()
 
-        isSending = true
-        chatError = null
-        failedConversation = null
+        if (prompt.isBlank() || isSending) return
 
+        inputText = ""
+        keyboard?.hide()
+
+        messages.add(ChatMessage(prompt, true))
+
+        val conversation = messages.toList()
+        val requestChatId = activeChatId
         val responseIndex = messages.size
-        messages.add(ChatMessage("", false))
-        saveCurrentChat()
 
-        scope.launch {
-            try {
-                val answer = onSendMessage(conversation) { chunk ->
-                    scope.launch {
+        messages.add(ChatMessage("", false))
+        isSending = true
+
+        requestJob = scope.launch {
+            val channel = Channel<String>(Channel.UNLIMITED)
+
+            val collector = launch {
+                for (chunk in channel) {
+                    if (activeChatId == requestChatId) {
                         if (responseIndex < messages.size) {
                             val old = messages[responseIndex]
-                            messages[responseIndex] = old.copy(
-                                text = old.text + chunk
-                            )
+                            messages[responseIndex] =
+                                old.copy(text = old.text + chunk)
                         }
                     }
                 }
+            }
 
-                if (answer.startsWith("Error:")) {
-                    if (responseIndex < messages.size) {
-                        messages.removeAt(responseIndex)
-                    }
-                    chatError = answer
-                    failedConversation = conversation
-                } else {
-                    if (responseIndex < messages.size) {
-                        messages[responseIndex] = ChatMessage(
-                            answer, false
-                        )
-                    }
-                    failedConversation = null
+            try {
+                val answer = onSendMessage(conversation) { chunk ->
+                    channel.trySend(chunk)
                 }
 
-                saveCurrentChat()
+                channel.close()
+                collector.join()
+
+                if (activeChatId == requestChatId) {
+                    if (responseIndex < messages.size) {
+                        messages[responseIndex] =
+                            ChatMessage(answer, false)
+                    }
+
+                    saveCurrentChat()
+                }
 
             } catch (e: Exception) {
-                if (responseIndex < messages.size) {
-                    messages.removeAt(responseIndex)
+                channel.close()
+                collector.join()
+
+                if (activeChatId == requestChatId) {
+                    if (responseIndex < messages.size) {
+                        val existing = messages[responseIndex].text
+
+                        messages[responseIndex] =
+                            ChatMessage(
+                                existing.ifBlank {
+                                    "Error: ${e.message ?: "Something went wrong."}"
+                                },
+                                false
+                            )
+                    }
+
+                    saveCurrentChat()
                 }
-                chatError = e.message ?: "Please try again."
-                failedConversation = conversation
-                saveCurrentChat()
+
             } finally {
+                channel.close()
                 isSending = false
+                requestJob = null
             }
         }
     }
+
+    LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
+        if (messages.isNotEmpty()) {
+            listState.scrollToItem(messages.lastIndex)
+        }
+    }
+
+    LaunchedEffect(messages.size) {
+        saveCurrentChat()
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             background = AppBlack,
             surface = AppSurface,
-            primary = Color.White
+            primary = Color.White,
+            onBackground = AppText,
+            onSurface = AppText
         )
     ) {
         Box(
@@ -467,451 +518,537 @@ fun OnePieceApp(
             Column(
                 modifier = Modifier.fillMaxSize()
             ) {
-
-                // TOP BAR
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "☰",
-                        color = AppText,
-                        fontSize = 25.sp,
-                        modifier = Modifier
-                            .clickable { showHistory = true }
-                            .padding(8.dp)
-                    )
-
-                    Spacer(Modifier.width(10.dp))
-
-                    Text(
-                        text = "ONE PIECE",
-                        color = AppText,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Text(
-                        text = "＋",
-                        color = AppText,
-                        fontSize = 27.sp,
-                        modifier = Modifier
-                            .clickable { createNewChat() }
-                            .padding(horizontal = 10.dp)
-                    )
-                }
-
-                HorizontalDivider(color = AppBorder)
-
-                // CHAT AREA
-                if (messages.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "What can I help you with?",
-                            color = Color(0xFFBDBDBD),
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                TopBar(
+                    onHistoryClick = {
+                        if (!isSending) showHistory = true
+                    },
+                    onNewChatClick = {
+                        createNewChat()
                     }
+                )
+
+                if (messages.isEmpty()) {
+                    WelcomeScreen()
                 } else {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
                         contentPadding = PaddingValues(
-                            horizontal = 16.dp,
-                            vertical = 18.dp
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 12.dp,
+                            bottom = 16.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
-                        items(messages) { message ->
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = if (message.isUser) {
-                                    Alignment.End
-                                } else {
-                                    Alignment.Start
-                                }
-                            ) {
-                                if (message.isUser) {
-                                    Surface(
-                                        color = Color(0xFF242424),
-                                        shape = RoundedCornerShape(20.dp)
-                                    ) {
-                                        Text(
-                                            text = message.text,
-                                            color = AppText,
-                                            fontSize = 15.sp,
-                                            lineHeight = 23.sp,
-                                            modifier = Modifier.padding(
-                                                horizontal = 15.dp,
-                                                vertical = 11.dp
-                                            )
-                                        )
-                                    }
-                                } else {
-                                    Text(
-                                        text = message.text.ifBlank {
-                                            if (isSending) "..." else ""
-                                        },
-                                        color = AppText,
-                                        fontSize = 15.sp,
-                                        lineHeight = 24.sp,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(end = 8.dp)
-                                    )
-                                }
+                        items(
+                            items = messages,
+                            key = { message ->
+                                messages.indexOf(message).toString()
                             }
+                        ) { message ->
+                            MessageBubble(
+                                message = message,
+                                onCopy = {
+                                    val clipboard =
+                                        context.getSystemService(
+                                            android.content.Context.CLIPBOARD_SERVICE
+                                        ) as android.content.ClipboardManager
+
+                                    clipboard.setPrimaryClip(
+                                        android.content.ClipData.newPlainText(
+                                            "ONE PIECE AI",
+                                            message.text
+                                        )
+                                    )
+
+                                    Toast.makeText(
+                                        context,
+                                        "Copied",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            )
                         }
 
-                        if (chatError != null) {
+                        if (isSending && messages.lastOrNull()?.text.isNullOrEmpty()) {
                             item {
-                                Column {
-                                    Text(
-                                        text = chatError ?: "",
-                                        color = Color(0xFFFF7777),
-                                        fontSize = 13.sp
-                                    )
-
-                                    Spacer(Modifier.height(8.dp))
-
-                                    TextButton(
-                                        onClick = {
-                                            val failed = failedConversation
-                                            if (failed != null && !isSending) {
-                                                sendConversation(failed)
-                                            }
-                                        }
-                                    ) {
-                                        Text(
-                                            "Retry",
-                                            color = AppText
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // MESSAGE INPUT
-                Surface(
-                    color = AppBlack,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = 12.dp,
-                                end = 12.dp,
-                                top = 8.dp,
-                                bottom = 10.dp
-                            )
-                            .background(
-                                AppSurface,
-                                RoundedCornerShape(26.dp)
-                            )
-                            .padding(
-                                horizontal = 15.dp,
-                                vertical = 9.dp
-                            ),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BasicTextField(
-                            value = messageInput,
-                            onValueChange = {
-                                messageInput = it
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 32.dp, max = 110.dp)
-                                .padding(vertical = 7.dp),
-                            enabled = !isSending,
-                            textStyle = androidx.compose.ui.text.TextStyle(
-                                color = AppText,
-                                fontSize = 15.sp
-                            ),
-                            decorationBox = { innerTextField ->
-                                Box {
-                                    if (messageInput.isEmpty()) {
-                                        Text(
-                                            "Message ONE PIECE...",
-                                            color = AppMuted,
-                                            fontSize = 15.sp
-                                        )
-                                    }
-                                    innerTextField()
-                                }
-                            }
-                        )
-
-                        Spacer(Modifier.width(10.dp))
-
-                        Surface(
-                            color = if (
-                                messageInput.isNotBlank() && !isSending
-                            ) Color.White else Color(0xFF444444),
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clickable(
-                                    enabled = messageInput.isNotBlank() &&
-                                        !isSending
-                                ) {
-                                    val typed = messageInput.trim()
-
-                                    if (typed.isNotEmpty()) {
-                                        messages.add(
-                                            ChatMessage(typed, true)
-                                        )
-
-                                        messageInput = ""
-
-                                        sendConversation(messages.toList())
-                                    }
-                                }
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center
-                            ) {
                                 Text(
-                                    text = "↑",
-                                    color = Color.Black,
-                                    fontSize = 25.sp,
-                                    fontWeight = FontWeight.Bold
+                                    "Thinking...",
+                                    color = AppMuted,
+                                    fontSize = 13.sp
                                 )
                             }
                         }
                     }
                 }
 
-                // SMALL BOTTOM FOOTER
+                MessageInput(
+                    text = inputText,
+                    onTextChange = { inputText = it },
+                    onSend = { sendMessage() },
+                    enabled = !isSending
+                )
+
                 Text(
-                    text = "ONE PIECE AI",
-                    color = Color(0xFF666666),
+                    text = "ONE PIECE AI • Version 1.8",
+                    color = AppMuted,
                     fontSize = 10.sp,
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(bottom = 5.dp)
+                        .fillMaxWidth()
+                        .padding(bottom = 7.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             }
 
-            // CHAT HISTORY SIDE PANEL
             if (showHistory) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0x99000000))
-                        .clickable { showHistory = false }
+                HistoryPanel(
+                    chats = chats,
+                    activeChatId = activeChatId,
+                    onClose = { showHistory = false },
+                    onNewChat = { createNewChat() },
+                    onOpenChat = { openChat(it) },
+                    onDeleteChat = { showDeleteDialog = it }
                 )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(0.82f)
-                        .background(Color(0xFF111111))
-                        .padding(15.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "ONE PIECE",
-                            color = AppText,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        Text(
-                            "✕",
-                            color = AppText,
-                            fontSize = 22.sp,
-                            modifier = Modifier.clickable {
-                                showHistory = false
-                            }
-                        )
-                    }
-
-                    Spacer(Modifier.height(20.dp))
-
-                    Surface(
-                        color = Color(0xFF252525),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { createNewChat() }
-                    ) {
-                        Text(
-                            "+  New Chat",
-                            color = AppText,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(15.dp)
-                        )
-                    }
-
-                    Spacer(Modifier.height(24.dp))
-
-                    Text(
-                        "RECENT CHATS",
-                        color = AppMuted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(Modifier.height(10.dp))
-
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        items(
-                            savedChats,
-                            key = { it.id }
-                        ) { chat ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        if (activeChatId == chat.id) {
-                                            Color(0xFF292929)
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .padding(
-                                        start = 12.dp,
-                                        top = 10.dp,
-                                        bottom = 10.dp,
-                                        end = 6.dp
-                                    ),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = chat.title,
-                                    color = AppText,
-                                    fontSize = 13.sp,
-                                    maxLines = 2,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable {
-                                            openChat(chat)
-                                        }
-                                        .padding(vertical = 5.dp)
-                                )
-
-                                Text(
-                                    text = "×",
-                                    color = AppMuted,
-                                    fontSize = 20.sp,
-                                    modifier = Modifier
-                                        .clickable {
-                                            deleteChat(chat)
-                                        }
-                                        .padding(horizontal = 10.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.weight(1f))
-
-                    HorizontalDivider(color = AppBorder)
-
-                    TextButton(
-                        onClick = {
-                            showHistory = false
-                            onUpdateClick()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            "Check for Updates",
-                            color = AppMuted
-                        )
-                    }
-
-                    Text(
-                        "ONE PIECE AI • VERSION 1.8",
-                        color = Color(0xFF666666),
-                        fontSize = 10.sp,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )
-                }
             }
 
-            // UPDATE DIALOG
-            if (updateState != null) {
+            if (showDeleteDialog != null) {
                 AlertDialog(
-                    onDismissRequest = onDismissUpdate,
-                    title = {
-                        Text(
-                            "ONE PIECE AI UPDATE",
-                            color = AppText
-                        )
-                    },
-                    text = {
-                        Column {
-                            if (updateState.downloading) {
-                                Text(
-                                    "Downloading ${updateState.progress}%",
-                                    color = AppMuted
-                                )
-
-                                Spacer(Modifier.height(10.dp))
-
-                                LinearProgressIndicator(
-                                    progress = {
-                                        updateState.progress / 100f
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else {
-                                Text(
-                                    updateState.error
-                                        ?: updateState.changelog,
-                                    color = AppMuted
-                                )
-
-                                if (updateState.versionName.isNotBlank()) {
-                                    Text(
-                                        "Version ${updateState.versionName}",
-                                        color = AppText
-                                    )
-                                }
-                            }
-                        }
-                    },
+                    onDismissRequest = { showDeleteDialog = null },
+                    title = { Text("Delete chat?") },
+                    text = { Text("This chat will be permanently deleted.") },
                     confirmButton = {
-                        if (!updateState.downloading &&
-                            updateState.error == null
-                        ) {
-                            TextButton(onClick = onConfirmUpdate) {
-                                Text("UPDATE", color = AppText)
+                        TextButton(
+                            onClick = {
+                                deleteChat(showDeleteDialog!!)
                             }
+                        ) {
+                            Text("Delete")
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = onDismissUpdate) {
-                            Text("CLOSE", color = AppMuted)
+                        TextButton(
+                            onClick = { showDeleteDialog = null }
+                        ) {
+                            Text("Cancel")
                         }
                     },
-                    containerColor = AppSurface
+                    containerColor = AppSurface,
+                    titleContentColor = AppText,
+                    textContentColor = AppMuted
+                )
+            }
+
+            if (updateState != null) {
+                UpdateDialog(
+                    state = updateState,
+                    onConfirm = onConfirmUpdate,
+                    onDismiss = onDismissUpdate
                 )
             }
         }
     }
+}
+
+@Composable
+private fun TopBar(
+    onHistoryClick: () -> Unit,
+    onNewChatClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(AppBlack)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Text(
+                text = "☰",
+                color = AppText,
+                fontSize = 25.sp,
+                modifier = Modifier.clickable { onHistoryClick() }
+            )
+
+            Text(
+                text = "ONE PIECE",
+                color = AppText,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Text(
+            text = "+",
+            color = AppText,
+            fontSize = 30.sp,
+            modifier = Modifier.clickable { onNewChatClick() }
+        )
+    }
+
+    HorizontalDivider(color = AppBorder)
+}
+
+@Composable
+private fun WelcomeScreen() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = "ONE PIECE AI",
+            color = AppText,
+            fontSize = 27.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = "What can I help you with?",
+            color = AppMuted,
+            fontSize = 16.sp
+        )
+    }
+}
+
+@Composable
+private fun MessageBubble(
+    message: ChatMessage,
+    onCopy: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (message.isUser) {
+            Alignment.End
+        } else {
+            Alignment.Start
+        }
+    ) {
+        if (message.isUser) {
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 300.dp)
+                    .background(
+                        color = Color(0xFF292929),
+                        shape = RoundedCornerShape(20.dp)
+                    )
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = message.text,
+                    color = AppText,
+                    fontSize = 15.sp
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = message.text.ifBlank { " " },
+                    color = AppText,
+                    fontSize = 15.sp,
+                    lineHeight = 23.sp
+                )
+
+                if (message.text.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(7.dp))
+
+                    Text(
+                        text = "Copy",
+                        color = AppMuted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.clickable {
+                            onCopy()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageInput(
+    text: String,
+    onTextChange: (String) -> Unit,
+    onSend: () -> Unit,
+    enabled: Boolean
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+            .background(
+                AppSurface,
+                RoundedCornerShape(26.dp)
+            )
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BasicTextField(
+            value = text,
+            onValueChange = onTextChange,
+            enabled = enabled,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 35.dp, max = 120.dp)
+                .padding(vertical = 8.dp),
+            textStyle = androidx.compose.ui.text.TextStyle(
+                color = AppText,
+                fontSize = 15.sp
+            ),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(AppText),
+            keyboardOptions = KeyboardOptions(
+                imeAction = ImeAction.Send
+            ),
+            keyboardActions = KeyboardActions(
+                onSend = { onSend() }
+            ),
+            decorationBox = { innerTextField ->
+                Box {
+                    if (text.isEmpty()) {
+                        Text(
+                            "Message ONE PIECE AI...",
+                            color = AppMuted,
+                            fontSize = 14.sp
+                        )
+                    }
+                    innerTextField()
+                }
+            }
+        )
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .background(
+                    if (enabled && text.isNotBlank()) {
+                        Color.White
+                    } else {
+                        Color(0xFF444444)
+                    },
+                    RoundedCornerShape(50)
+                )
+                .clickable(
+                    enabled = enabled && text.isNotBlank()
+                ) {
+                    onSend()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "↑",
+                color = Color.Black,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryPanel(
+    chats: List<ChatSession>,
+    activeChatId: String,
+    onClose: () -> Unit,
+    onNewChat: () -> Unit,
+    onOpenChat: (ChatSession) -> Unit,
+    onDeleteChat: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x99000000))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(0.82f)
+                .background(AppSurface)
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Chat History",
+                    color = AppText,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    "✕",
+                    color = AppMuted,
+                    fontSize = 22.sp,
+                    modifier = Modifier.clickable { onClose() }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Button(
+                onClick = onNewChat,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = Color.Black
+                )
+            ) {
+                Text("+  New Chat")
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Text(
+                "Recent",
+                color = AppMuted,
+                fontSize = 12.sp
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                items(
+                    items = chats,
+                    key = { it.id }
+                ) { chat ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                if (chat.id == activeChatId) {
+                                    Color(0xFF303030)
+                                } else {
+                                    Color.Transparent
+                                },
+                                RoundedCornerShape(10.dp)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = chat.title,
+                            color = AppText,
+                            fontSize = 14.sp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onOpenChat(chat) },
+                            maxLines = 2
+                        )
+
+                        Text(
+                            "×",
+                            color = AppMuted,
+                            fontSize = 20.sp,
+                            modifier = Modifier
+                                .clickable {
+                                    onDeleteChat(chat.id)
+                                }
+                                .padding(start = 12.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable { onClose() }
+        )
+    }
+}
+
+@Composable
+private fun UpdateDialog(
+    state: UpdateUiState,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = {
+            if (!state.downloading) onDismiss()
+        },
+        title = {
+            Text(
+                text = when {
+                    state.error != null -> "Update Error"
+                    state.downloading -> "Please wait"
+                    else -> "Update Available"
+                }
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (state.error != null) {
+                    Text(state.error)
+                } else if (state.downloading) {
+                    Text(
+                        if (state.changelog == "Checking for updates...") {
+                            state.changelog
+                        } else {
+                            "Downloading update: ${state.progress}%"
+                        }
+                    )
+
+                    LinearProgressIndicator(
+                        progress = { state.progress / 100f },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Text("Version ${state.versionName}")
+
+                    Text(state.changelog)
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                state.error != null -> {
+                    TextButton(onClick = onDismiss) {
+                        Text("Close")
+                    }
+                }
+
+                state.downloading -> Unit
+
+                else -> {
+                    TextButton(onClick = onConfirm) {
+                        Text("Download")
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            if (!state.downloading && state.error == null) {
+                TextButton(onClick = onDismiss) {
+                    Text("Later")
+                }
+            }
+        },
+        containerColor = AppSurface,
+        titleContentColor = AppText,
+        textContentColor = AppText
+    )
 }
