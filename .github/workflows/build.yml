@@ -48,17 +48,31 @@ jobs:
           test -n "$KEYSTORE_PASSWORD" || { echo "Missing KEYSTORE_PASSWORD secret"; exit 1; }
           test -n "$KEY_ALIAS" || { echo "Missing KEY_ALIAS secret"; exit 1; }
 
-          # Ignore copy/paste whitespace or non-Base64 separator characters.
-          # Validate the resulting keystore cryptographically before continuing.
-          printf '%s' "$KEYSTORE_BASE64" | base64 --ignore-garbage --decode > app/onepiece-release.jks
+          # Accept clean Base64, and recover the payload if copied with a label.
+          RAW="$(printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ')"
+          PAYLOAD="$(printf '%s' "$RAW" | grep -oE '(MII|/v3\\+)[A-Za-z0-9+/=]+' | head -n 1 || true)"
+          if [ -z "$PAYLOAD" ]; then
+            PAYLOAD="$(printf '%s' "$RAW" | tr -cd 'A-Za-z0-9+/=')"
+          fi
+          printf '%s' "$PAYLOAD" | base64 --decode > app/onepiece-release.jks
           test -s app/onepiece-release.jks || { echo "Decoded keystore is empty"; exit 1; }
           chmod 600 app/onepiece-release.jks
-          if ! keytool -list -keystore app/onepiece-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /tmp/keystore-check.log 2>&1; then
-            echo "Keystore file decoded, but password or alias validation failed:"
-            sed -E 's/(password|storepass)[^ ]*/\\1 [REDACTED]/Ig' /tmp/keystore-check.log
+
+          if ! keytool -list -v -keystore app/onepiece-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /tmp/keystore-check.log 2>&1; then
+            echo "GitHub secret did not decode to a readable keystore. The local keystore is valid, so the copied Base64 secret is the remaining issue."
+            tail -n 4 /tmp/keystore-check.log
             exit 1
           fi
-          echo "Permanent keystore restored and validated."
+
+          EXPECTED_FINGERPRINT="6220AB18041DC75063D4D6764EACA13C1236C959B3ED2C8F9E8023DAF21B9C30"
+          ACTUAL_FINGERPRINT="$(sed -n 's/.*SHA256: //p' /tmp/keystore-check.log | head -n 1 | tr -d ':')"
+          if [ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
+            echo "Decoded keystore is valid, but it is NOT the permanent app key."
+            echo "Expected certificate fingerprint: $EXPECTED_FINGERPRINT"
+            echo "Actual certificate fingerprint:   $ACTUAL_FINGERPRINT"
+            exit 1
+          fi
+          echo "Permanent keystore restored and certificate fingerprint matched."
 
       - name: Verify signing configuration
         env:
