@@ -15,7 +15,7 @@ fun OnePieceApp() {
     var selectedChat by remember { mutableStateOf<ChatSession?>(null) }
     var firstPrompt by remember { mutableStateOf("") }
     var currentScreen by rememberSaveable {
-        mutableStateOf(if (apiKey.isBlank()) AppScreen.API_KEY.name else AppScreen.HOME.name)
+        mutableStateOf(AppScreen.HOME.name)
     }
 
     fun saveApiKey(key: String) {
