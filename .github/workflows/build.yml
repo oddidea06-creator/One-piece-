@@ -84,7 +84,7 @@ jobs:
 
       - name: Remove obsolete 2.0 ZIP asset
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete-asset latest ONE-PIECE-AI-2.0.zip --yes || true
 
