@@ -53,7 +53,11 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --ignore-garbage --decode > app/onepiece-release.jks
           test -s app/onepiece-release.jks || { echo "Decoded keystore is empty"; exit 1; }
           chmod 600 app/onepiece-release.jks
-          keytool -list -keystore app/onepiece-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          if ! keytool -list -keystore app/onepiece-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /tmp/keystore-check.log 2>&1; then
+            echo "Keystore file decoded, but password or alias validation failed:"
+            sed -E 's/(password|storepass)[^ ]*/\\1 [REDACTED]/Ig' /tmp/keystore-check.log
+            exit 1
+          fi
           echo "Permanent keystore restored and validated."
 
       - name: Verify signing configuration
