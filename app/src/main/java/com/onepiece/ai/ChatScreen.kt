@@ -1,7 +1,7 @@
 
 package com.onepiece.ai
 
-import androidx.compose.foundation.background
+import android.content.Intent\nimport android.speech.RecognizerIntent\nimport androidx.activity.compose.rememberLauncherForActivityResult\nimport androidx.activity.result.contract.ActivityResultContracts\nimport androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -52,7 +52,7 @@ fun ChatScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.colorScheme\n    val voiceInput = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->\n        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()\n        if (!spoken.isNullOrBlank()) inputText = listOf(inputText, spoken).filter { it.isNotBlank() }.joinToString(" ")\n    }
 
     fun saveCurrentChat(chatMessages: List<ChatMessage>) {
         if (chatMessages.isEmpty()) return
