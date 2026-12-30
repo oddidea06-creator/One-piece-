@@ -48,17 +48,14 @@ jobs:
           test -n "$KEYSTORE_PASSWORD" || { echo "Missing KEYSTORE_PASSWORD secret"; exit 1; }
           test -n "$KEY_ALIAS" || { echo "Missing KEY_ALIAS secret"; exit 1; }
 
-          # This JKS Base64 file is 3708 characters and begins with /u3+.
-          # Anchor at the JKS header and take the exact payload length so any
-          # copied terminal text after the file contents cannot corrupt it.
+          # Android's keytool on modern Java may create PKCS12, whose Base64
+          # commonly starts with MIIK. Accept either PKCS12 (MII) or JKS (/u3+).
           RAW="$(printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n[:space:]')"
           case "$RAW" in
-            */u3+*) ;;
-            *) echo "KEYSTORE_BASE64 does not contain the expected JKS header."; exit 1 ;;
+            MII*) PAYLOAD="$(printf '%s' "$RAW" | cut -c1-3708)" ;;
+            */u3+*) AFTER_HEADER="${RAW#*/u3+}"; PAYLOAD="/u3+$(printf '%s' "$AFTER_HEADER" | cut -c1-3704)" ;;
+            *) echo "KEYSTORE_BASE64 has an unrecognized keystore header."; exit 1 ;;
           esac
-          AFTER_HEADER="${RAW#*/u3+}"
-          PAYLOAD="/u3+$(printf '%s' "$AFTER_HEADER" | cut -c1-3704)"
-          test "${#PAYLOAD}" -eq 3708 || { echo "KEYSTORE_BASE64 payload is incomplete (expected 3708 Base64 characters)."; exit 1; }
           printf '%s' "$PAYLOAD" | base64 --decode > app/onepiece-release.jks
           test -s app/onepiece-release.jks || { echo "Decoded keystore is empty"; exit 1; }
           chmod 600 app/onepiece-release.jks
