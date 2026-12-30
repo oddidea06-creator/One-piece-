@@ -13,8 +13,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -259,14 +261,21 @@ fun OnePieceApp(
     onConfirmUpdate: () -> Unit,
     onDismissUpdate: () -> Unit
 ) {
-    val bg = Color(0xFF10121A)
-    val panel = Color(0xFF1B1E2B)
-    val accent = Color(0xFF8B70FF)
+    val bg = Color(0xFF080A12)
+    val panel = Color(0xFF171A2A)
+    val accent = Color(0xFF9B70FF)
+    val secondary = Color(0xFF25213D)
 
     val messages = remember { mutableStateListOf<ChatMessage>() }
     var input by remember { mutableStateOf("") }
 
-    MaterialTheme {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            background = bg,
+            surface = panel,
+            primary = accent
+        )
+    ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = bg
@@ -274,23 +283,25 @@ fun OnePieceApp(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp)
             ) {
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .background(accent, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             "O",
                             color = Color.White,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 27.sp,
+                            fontWeight = FontWeight.Black
                         )
                     }
 
@@ -321,97 +332,165 @@ fun OnePieceApp(
                     }
                 }
 
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 18.dp),
-                    color = Color(0xFF303344)
-                )
+                Spacer(Modifier.height(20.dp))
 
-                if (messages.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("✦", color = accent, fontSize = 48.sp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            secondary,
+                            RoundedCornerShape(24.dp)
+                        )
+                        .padding(22.dp)
+                ) {
+                    Column {
+                        Text("🏴‍☠️", fontSize = 42.sp)
 
                         Spacer(Modifier.height(12.dp))
 
                         Text(
-                            "What can I help you with?",
-                            color = Color.White,
-                            fontSize = 23.sp,
+                            "WELCOME TO",
+                            color = accent,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
+                        )
+
+                        Text(
+                            "ONE PIECE AI",
+                            color = Color.White,
+                            fontSize = 27.sp,
+                            fontWeight = FontWeight.Black
                         )
 
                         Spacer(Modifier.height(8.dp))
 
                         Text(
-                            "Ask anything. Your AI journey starts here.",
+                            "Your world of creativity starts here.",
                             color = Color.LightGray,
-                            fontSize = 13.sp
+                            fontSize = 14.sp
                         )
-
-                        Spacer(Modifier.height(28.dp))
-
-                        listOf(
-                            "Explain something to me",
-                            "Help me write something",
-                            "Give me creative ideas"
-                        ).forEach { prompt ->
-                            OutlinedButton(
-                                onClick = { input = prompt },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 5.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = Color.White
-                                )
-                            ) {
-                                Text(prompt)
-                            }
-                        }
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                }
+
+                Spacer(Modifier.height(24.dp))
+
+                Text(
+                    "EXPLORE FEATURES",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                val features = listOf(
+                    "✦" to ("AI Chat" to "Chat with your AI assistant"),
+                    "🎨" to ("Generate Image" to "Create images from ideas"),
+                    "🎙" to ("Voice Chat" to "Talk with your assistant"),
+                    "💬" to ("Chat History" to "Your conversations"),
+                    "⚙" to ("Settings" to "Customize your experience"),
+                    "ⓘ" to ("About App" to "About ONE PIECE AI")
+                )
+
+                features.forEach { feature ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp)
+                            .background(
+                                panel,
+                                RoundedCornerShape(18.dp)
+                            )
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(messages) { message ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = if (message.isUser) {
-                                    Arrangement.End
-                                } else {
-                                    Arrangement.Start
-                                }
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .widthIn(max = 290.dp)
-                                        .background(
-                                            if (message.isUser) accent else panel,
-                                            RoundedCornerShape(16.dp)
-                                        )
-                                        .padding(14.dp)
-                                ) {
-                                    Text(
-                                        message.text,
-                                        color = Color.White,
-                                        fontSize = 15.sp
-                                    )
-                                }
-                            }
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .background(
+                                    secondary,
+                                    RoundedCornerShape(14.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(feature.first, fontSize = 23.sp)
+                        }
+
+                        Spacer(Modifier.width(14.dp))
+
+                        Column {
+                            Text(
+                                feature.second.first,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                feature.second.second,
+                                color = Color.LightGray,
+                                fontSize = 12.sp
+                            )
                         }
                     }
                 }
 
+                Spacer(Modifier.height(24.dp))
+
+                Text(
+                    "AI CHAT",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                messages.forEach { message ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 5.dp),
+                        horizontalArrangement = if (message.isUser) {
+                            Arrangement.End
+                        } else {
+                            Arrangement.Start
+                        }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .widthIn(max = 290.dp)
+                                .background(
+                                    if (message.isUser) accent else panel,
+                                    RoundedCornerShape(16.dp)
+                                )
+                                .padding(14.dp)
+                        ) {
+                            Text(
+                                message.text,
+                                color = Color.White,
+                                fontSize = 15.sp
+                            )
+                        }
+                    }
+                }
+
+                if (messages.isEmpty()) {
+                    Text(
+                        "Ask anything. Your AI journey starts here.",
+                        color = Color.LightGray,
+                        fontSize = 13.sp
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(panel, RoundedCornerShape(20.dp))
+                        .background(
+                            panel,
+                            RoundedCornerShape(20.dp)
+                        )
                         .padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -441,7 +520,9 @@ fun OnePieceApp(
                         onClick = {
                             val question = input.trim()
                             if (question.isNotEmpty()) {
-                                messages.add(ChatMessage(question, true))
+                                messages.add(
+                                    ChatMessage(question, true)
+                                )
                                 messages.add(
                                     ChatMessage(
                                         "Gemini AI connection will be added next.",
@@ -461,11 +542,18 @@ fun OnePieceApp(
                     }
                 }
 
+                Spacer(Modifier.height(18.dp))
+
                 Text(
-                    "ONE PIECE AI • Update system",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp),
+                    "ONE PIECE AI",
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color.Gray,
+                    fontSize = 11.sp
+                )
+
+                Text(
+                    "Version information and app updates",
+                    modifier = Modifier.fillMaxWidth(),
                     color = Color.Gray,
                     fontSize = 10.sp
                 )
@@ -515,7 +603,9 @@ fun OnePieceApp(
                             }
 
                             else -> {
-                                Text("Version ${state.versionName} is available.")
+                                Text(
+                                    "Version ${state.versionName} is available."
+                                )
                                 Text("What's new:\n${state.changelog}")
                             }
                         }
