@@ -8,7 +8,7 @@ import java.net.URL
 
 object GeminiApi {
 
-    private const val MODEL = "gemini-3.8-flash"
+    private const val MODEL = "gemini-3.5-flash"
 
     fun generateReply(
         apiKey: String,
