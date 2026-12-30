@@ -3,6 +3,7 @@ package com.onepiece.ai
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedReader
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -10,16 +11,16 @@ import java.net.URL
 
 object GeminiApi {
 
-    // Keep the existing model unchanged.
     private const val MODEL = "gemini-3.5-flash"
 
     private const val MAX_RETRIES = 2
     private const val CONNECT_TIMEOUT = 15000
-    private const val READ_TIMEOUT = 45000
+    private const val READ_TIMEOUT = 60000
 
     fun generateReply(
         apiKey: String,
-        history: List<ChatMessage>
+        history: List<ChatMessage>,
+        onChunk: (String) -> Unit = {}
     ): String {
 
         if (apiKey.isBlank()) {
@@ -41,10 +42,11 @@ object GeminiApi {
         while (attempt <= MAX_RETRIES) {
 
             var connection: HttpURLConnection? = null
+            val answer = StringBuilder()
 
             try {
                 val url = URL(
-                    "https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent"
+                    "https://generativelanguage.googleapis.com/v1beta/models/$MODEL:streamGenerateContent?alt=sse"
                 )
 
                 connection = url.openConnection() as HttpURLConnection
@@ -60,6 +62,11 @@ object GeminiApi {
                 )
 
                 connection.setRequestProperty(
+                    "Accept",
+                    "text/event-stream"
+                )
+
+                connection.setRequestProperty(
                     "x-goog-api-key",
                     apiKey
                 )
@@ -72,50 +79,65 @@ object GeminiApi {
 
                 val responseCode = connection.responseCode
 
-                val responseText = if (responseCode in 200..299) {
-                    connection.inputStream.bufferedReader().use {
-                        it.readText()
-                    }
-                } else {
-                    connection.errorStream?.bufferedReader()?.use {
-                        it.readText()
-                    } ?: ""
-                }
+                if (responseCode !in 200..299) {
 
-                if (responseCode in 200..299) {
-                    return parseResponse(responseText)
-                }
+                    val errorText = connection.errorStream
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                        ?: ""
 
-                val apiError = extractError(responseText)
+                    val apiError = extractError(errorText)
 
-                when (responseCode) {
+                    when (responseCode) {
 
-                    400 -> return "Error: Invalid request. $apiError"
+                        400 -> return "Error: Invalid request. $apiError"
 
-                    401 -> return "Error: Invalid or unauthorized API key. Check your Gemini API key."
+                        401 -> return "Error: Invalid or unauthorized API key."
 
-                    403 -> return "Error: API access denied. Check your API permissions and billing settings. $apiError"
+                        403 -> return "Error: API access denied. $apiError"
 
-                    404 -> return "Error: Gemini model not found or unavailable: $MODEL"
+                        404 -> return "Error: Gemini model not found or unavailable: $MODEL"
 
-                    429 -> return "Error: Gemini quota or rate limit exceeded. Check your usage and try again after the limit resets. $apiError"
+                        429 -> return "Error: Gemini quota or rate limit exceeded. $apiError"
 
-                    503, 500, 502, 504 -> {
-                        if (attempt < MAX_RETRIES) {
-                            attempt++
-                            connection.disconnect()
-                            connection = null
-                            Thread.sleep(retryDelay(attempt))
-                            continue
+                        500, 502, 503, 504 -> {
+                            if (attempt < MAX_RETRIES) {
+                                attempt++
+                                connection.disconnect()
+                                connection = null
+                                Thread.sleep(retryDelay(attempt))
+                                continue
+                            }
+
+                            return "Error: Gemini server is temporarily busy (HTTP $responseCode). $apiError"
                         }
 
-                        return "Error: Gemini server is temporarily busy (HTTP $responseCode). Please try again later. $apiError"
+                        else -> return "Error: Gemini API (HTTP $responseCode): $apiError"
                     }
+                }
 
-                    else -> return "Error: Gemini API (HTTP $responseCode): $apiError"
+                val reader = connection.inputStream.bufferedReader()
+
+                readStream(reader) { chunk ->
+
+                    answer.append(chunk)
+
+                    try {
+                        onChunk(chunk)
+                    } catch (_: Exception) {
+                        // UI callback errors must not crash the network reader.
+                    }
+                }
+
+                return answer.toString().trim().ifBlank {
+                    "Error: Gemini returned an empty answer."
                 }
 
             } catch (e: SocketTimeoutException) {
+
+                if (answer.isNotEmpty()) {
+                    return answer.toString()
+                }
 
                 if (attempt < MAX_RETRIES) {
                     attempt++
@@ -129,6 +151,10 @@ object GeminiApi {
 
             } catch (e: IOException) {
 
+                if (answer.isNotEmpty()) {
+                    return answer.toString()
+                }
+
                 if (attempt < MAX_RETRIES) {
                     attempt++
                     connection?.disconnect()
@@ -140,11 +166,22 @@ object GeminiApi {
                 return "Error: Network connection failed. Check your internet connection."
 
             } catch (e: InterruptedException) {
+
                 Thread.currentThread().interrupt()
-                return "Error: Request was interrupted."
+
+                return if (answer.isNotEmpty()) {
+                    answer.toString()
+                } else {
+                    "Error: Request was interrupted."
+                }
 
             } catch (e: Exception) {
-                return "Error: ${e.message ?: "Unexpected Gemini connection error."}"
+
+                return if (answer.isNotEmpty()) {
+                    answer.toString()
+                } else {
+                    "Error: ${e.message ?: "Unexpected Gemini connection error."}"
+                }
 
             } finally {
                 connection?.disconnect()
@@ -154,10 +191,78 @@ object GeminiApi {
         return "Error: Unable to connect to Gemini. Please try again."
     }
 
-    private fun retryDelay(attempt: Int): Long {
-        return when (attempt) {
-            1 -> 2000L
-            else -> 5000L
+    private fun readStream(
+        reader: BufferedReader,
+        onChunk: (String) -> Unit
+    ) {
+
+        reader.use { input ->
+
+            while (true) {
+
+                val line = input.readLine() ?: break
+
+                if (!line.startsWith("data:")) {
+                    continue
+                }
+
+                val jsonText = line
+                    .removePrefix("data:")
+                    .trim()
+
+                if (jsonText.isBlank() || jsonText == "[DONE]") {
+                    continue
+                }
+
+                val chunk = extractText(jsonText)
+
+                if (chunk.isNotEmpty()) {
+                    onChunk(chunk)
+                }
+            }
+        }
+    }
+
+    private fun extractText(jsonText: String): String {
+
+        return try {
+
+            val response = JSONObject(jsonText)
+
+            val candidates = response.optJSONArray("candidates")
+                ?: return ""
+
+            if (candidates.length() == 0) {
+                return ""
+            }
+
+            val candidate = candidates.optJSONObject(0)
+                ?: return ""
+
+            val content = candidate.optJSONObject("content")
+                ?: return ""
+
+            val parts = content.optJSONArray("parts")
+                ?: return ""
+
+            val result = StringBuilder()
+
+            for (i in 0 until parts.length()) {
+
+                val part = parts.optJSONObject(i)
+
+                val text = part?.optString("text")
+                    ?.takeIf { it.isNotBlank() }
+
+                if (text != null) {
+                    result.append(text)
+                }
+            }
+
+            result.toString()
+
+        } catch (_: Exception) {
+            ""
         }
     }
 
@@ -177,6 +282,7 @@ object GeminiApi {
             )
 
             val parts = JSONArray()
+
             parts.put(
                 JSONObject().put("text", message.text)
             )
@@ -215,54 +321,18 @@ object GeminiApi {
         systemInstruction.put("parts", systemParts)
 
         val generationConfig = JSONObject()
+
         generationConfig.put("temperature", 0.7)
         generationConfig.put("topP", 0.95)
         generationConfig.put("maxOutputTokens", 8192)
 
         val requestBody = JSONObject()
+
         requestBody.put("systemInstruction", systemInstruction)
         requestBody.put("contents", contents)
         requestBody.put("generationConfig", generationConfig)
 
         return requestBody.toString()
-    }
-
-    private fun parseResponse(responseText: String): String {
-
-        val response = JSONObject(responseText)
-
-        val candidates = response.optJSONArray("candidates")
-            ?: return "Error: Gemini returned no response."
-
-        if (candidates.length() == 0) {
-            return "Error: Gemini could not generate an answer."
-        }
-
-        val candidate = candidates.optJSONObject(0)
-            ?: return "Error: Invalid Gemini response."
-
-        val responseContent = candidate.optJSONObject("content")
-            ?: return "Error: Gemini response content is missing."
-
-        val responseParts = responseContent.optJSONArray("parts")
-            ?: return "Error: Gemini response parts are missing."
-
-        val answer = StringBuilder()
-
-        for (i in 0 until responseParts.length()) {
-            val part = responseParts.optJSONObject(i)
-
-            val text = part?.optString("text")
-                ?.takeIf { it.isNotBlank() }
-
-            if (text != null) {
-                answer.append(text)
-            }
-        }
-
-        return answer.toString().trim().ifBlank {
-            "Error: Gemini returned an empty answer."
-        }
     }
 
     private fun extractError(responseText: String): String {
@@ -277,8 +347,15 @@ object GeminiApi {
                 ?.optString("message")
                 ?.takeIf { it.isNotBlank() }
                 ?: "Unknown API error."
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             "Could not read the API error response."
+        }
+    }
+
+    private fun retryDelay(attempt: Int): Long {
+        return when (attempt) {
+            1 -> 2000L
+            else -> 5000L
         }
     }
 }
