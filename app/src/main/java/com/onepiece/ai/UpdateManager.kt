@@ -56,8 +56,16 @@ object UpdateManager {
                 if (latestVersionCode <= 0 || latestVersionName.isBlank()) {
                     throw Exception("Invalid update information.")
                 }
-                if (!apkUrl.startsWith("https://")) {
-                    throw Exception("Invalid APK download URL.")
+                val parsedApkUrl = URL(apkUrl)
+                val allowedReleasePath =
+                    "/oddidea06-creator/One-piece-/releases/download/"
+                if (parsedApkUrl.protocol != "https" ||
+                    parsedApkUrl.host != "github.com" ||
+                    (parsedApkUrl.port != -1 && parsedApkUrl.port != 443) ||
+                    !parsedApkUrl.path.startsWith(allowedReleasePath) ||
+                    parsedApkUrl.path.endsWith("/")
+                ) {
+                    throw Exception("APK must come from the official ONE PIECE AI GitHub release.")
                 }
 
                 withContext(Dispatchers.Main) {
