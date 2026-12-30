@@ -1,9 +1,11 @@
 
 package com.onepiece.ai
 
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
 
 private enum class AppScreen {
     HOME, CHAT, SETTINGS, HISTORY, API_KEY
@@ -13,17 +15,8 @@ private enum class AppScreen {
 fun OnePieceApp() {
     val context = LocalContext.current
 
-    val preferences = remember {
-        context.getSharedPreferences(
-            "one_piece_settings",
-            android.content.Context.MODE_PRIVATE
-        )
-    }
-
-    var apiKey by remember {
-        mutableStateOf(
-            preferences.getString("gemini_api_key", "") ?: ""
-        )
+    var apiKey by remember(context) {
+        mutableStateOf(loadStoredApiKey(context))
     }
 
     var selectedChat by remember {
@@ -40,15 +33,21 @@ fun OnePieceApp() {
     fun saveApiKey(key: String) {
         val cleanKey = key.trim()
 
-        preferences.edit()
-            .putString("gemini_api_key", cleanKey)
-            .apply()
-
-        apiKey = cleanKey
-        currentScreen = AppScreen.HOME.name
+        try {
+            ApiKeyStorage.saveApiKey(context, cleanKey)
+            apiKey = cleanKey
+            currentScreen = AppScreen.HOME.name
+        } catch (e: Exception) {
+            Toast.makeText(
+                context,
+                "Unable to save API key securely: ${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     when (currentScreen) {
+
         AppScreen.HOME.name -> HomeScreen(
             onOpenChat = {
                 selectedChat = null
@@ -114,4 +113,39 @@ fun OnePieceApp() {
             currentScreen = AppScreen.HOME.name
         }
     }
+}
+
+private fun loadStoredApiKey(context: Context): String {
+    val secureKey = ApiKeyStorage.getApiKey(context)
+
+    if (secureKey.isNotBlank()) {
+        return secureKey
+    }
+
+    // Migrate an existing key from the old preferences.
+    val oldPreferences = context.getSharedPreferences(
+        "one_piece_settings",
+        Context.MODE_PRIVATE
+    )
+
+    val oldKey = oldPreferences.getString(
+        "gemini_api_key",
+        ""
+    ) ?: ""
+
+    if (oldKey.isNotBlank()) {
+        return try {
+            ApiKeyStorage.saveApiKey(context, oldKey)
+
+            oldPreferences.edit()
+                .remove("gemini_api_key")
+                .apply()
+
+            oldKey
+        } catch (_: Exception) {
+            oldKey
+        }
+    }
+
+    return ""
 }
