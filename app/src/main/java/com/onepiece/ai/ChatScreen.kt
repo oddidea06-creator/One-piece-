@@ -309,6 +309,23 @@ fun ChatScreen(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
+                IconButton(
+                    onClick = {
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message")
+                        }
+                        try {
+                            voiceInput.launch(intent)
+                        } catch (_: Exception) {
+                            errorMessage = "Voice input is not available on this device."
+                        }
+                    },
+                    enabled = !isGenerating
+                ) {
+                    Text("🎙", fontSize = 20.sp)
+                }
+
                 Button(
                     onClick = { sendMessage() },
                     enabled = inputText.isNotBlank() && !isGenerating,
