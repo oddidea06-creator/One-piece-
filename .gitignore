@@ -1,0 +1,25 @@
+# Android / Gradle build output
+.gradle/
+**/build/
+local.properties
+
+# IDE and local machine files
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Signing material and secrets (NEVER commit these)
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+.env
+.env.*
+
+# Local test output
+captures/
+*.apk
+*.aab
+*.zip
