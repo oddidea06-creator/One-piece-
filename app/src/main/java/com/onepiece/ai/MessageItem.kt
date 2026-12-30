@@ -24,7 +24,15 @@ fun MessageItem(
 ) {
 
     val colors = MaterialTheme.colorScheme
-    val clipboard = LocalClipboardManager.current\n    val context = LocalContext.current\n    val tts = remember { TextToSpeech(context, null) }\n    DisposableEffect(tts) { onDispose { tts.stop(); tts.shutdown() } }
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val tts = remember { TextToSpeech(context, null) }
+    DisposableEffect(tts) {
+        onDispose {
+            tts.stop()
+            tts.shutdown()
+        }
+    }
 
     val isUser = message.isUser
 
