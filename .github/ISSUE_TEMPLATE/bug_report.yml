@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a reproducible problem in ONE PIECE AI
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Do not include API keys, passwords, private chat content, or other secrets."
+  - type: input
+    id: app_version
+    attributes:
+      label: App version
+      placeholder: "3.0"
+    validations:
+      required: true
+  - type: input
+    id: android_version
+    attributes:
+      label: Android version and device
+      placeholder: "Android 11, device model"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you tap or enter before the problem happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
