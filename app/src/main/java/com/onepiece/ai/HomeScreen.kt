@@ -1,315 +1,190 @@
-
 package com.onepiece.ai
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
     onOpenChat: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenHistory: () -> Unit
+    onOpenHistory: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onStartChat: (String) -> Unit
 ) {
-
+    var prompt by remember { mutableStateOf("") }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp)
-    ) {
-
-        // =================================
-        // HEADER
-        // =================================
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 28.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-
-            Column {
-                Text(
-                    text = "ONE PIECE",
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = colors.primary
-                )
-
-                Text(
-                    text = "AI ASSISTANT",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 3.sp,
-                    color = colors.onSurfaceVariant
-                )
-            }
-
-            OutlinedButton(
-                onClick = onOpenSettings,
-                shape = RoundedCornerShape(14.dp)
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        scrimColor = Color.Black.copy(alpha = 0.72f),
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = Color(0xFF101014),
+                drawerContentColor = Color.White
             ) {
-                Text("⚙ Settings")
+                Spacer(Modifier.height(28.dp))
+                Text(
+                    "ONE PIECE AI",
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp),
+                    color = Color(0xFFB794F6),
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                HorizontalDivider(color = Color(0xFF30303A))
+                DrawerEntry("＋", "New Chat") {
+                    scope.launch { drawerState.close() }
+                    prompt = ""
+                    onOpenChat()
+                }
+                DrawerEntry("◷", "Chat History") {
+                    scope.launch { drawerState.close() }
+                    onOpenHistory()
+                }
+                DrawerEntry("⚙", "Settings") {
+                    scope.launch { drawerState.close() }
+                    onOpenSettings()
+                }
+                DrawerEntry("ⓘ", "About") {
+                    scope.launch { drawerState.close() }
+                    onOpenAbout()
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "Your AI companion",
+                    modifier = Modifier.padding(22.dp),
+                    color = Color(0xFF888895),
+                    fontSize = 12.sp
+                )
             }
         }
-
-        // =================================
-        // WELCOME SECTION
-        // =================================
-
-        Text(
-            text = "Your AI,\nYour World.",
-            fontSize = 36.sp,
-            lineHeight = 43.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = colors.onBackground
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = "Ask anything. Explore ideas. Create something amazing.",
-            fontSize = 15.sp,
-            lineHeight = 23.sp,
-            color = colors.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        // =================================
-        // MAIN CHAT CARD
-        // =================================
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = colors.primary
-            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
-
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(22.dp)
+                    .height(58.dp)
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-
+                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                    Text("☰", color = Color.White, fontSize = 25.sp)
+                }
+                Spacer(Modifier.weight(1f))
                 Text(
-                    text = "✦",
-                    fontSize = 34.sp,
-                    color = colors.onPrimary
+                    "ONE PIECE",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.sp
                 )
+                Spacer(Modifier.width(12.dp))
+            }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "Start a New Chat",
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onPrimary
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "Talk with your AI assistant and get help with your questions, ideas and daily tasks.",
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    color = colors.onPrimary
-                )
-
-                Spacer(modifier = Modifier.height(22.dp))
-
-                Button(
-                    onClick = onOpenChat,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.surface,
-                        contentColor = colors.primary
-                    )
-                ) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "Start Chat  →",
-                        fontSize = 16.sp,
+                        "ONE PIECE",
+                        color = Color.White,
+                        fontSize = 35.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.sp
+                    )
+                    Text(
+                        "AI",
+                        color = Color(0xFFB794F6),
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(vertical = 5.dp)
+                        letterSpacing = 8.sp
                     )
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // =================================
-        // QUICK ACCESS
-        // =================================
-
-        Text(
-            text = "Quick Access",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = colors.onBackground
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-
-            Card(
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(125.dp),
-                onClick = onOpenHistory,
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = colors.surface
-                ),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = 2.dp
-                )
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .background(Color(0xFF17171D), RoundedCornerShape(28.dp))
+                    .padding(start = 18.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = "◷",
-                        fontSize = 27.sp,
-                        color = colors.primary
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "Chat History",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = colors.onSurface
-                    )
-
-                    Text(
-                        text = "Previous chats",
-                        fontSize = 11.sp,
-                        color = colors.onSurfaceVariant
-                    )
-                }
-            }
-
-            Card(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(125.dp),
-                onClick = onOpenSettings,
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = colors.surface
-                ),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = 2.dp
+                BasicTextField(
+                    value = prompt,
+                    onValueChange = { prompt = it },
+                    modifier = Modifier.weight(1f),
+                    textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(
+                        onSend = {
+                            if (prompt.isNotBlank()) onStartChat(prompt.trim())
+                        }
+                    ),
+                    decorationBox = { inner ->
+                        Box {
+                            if (prompt.isEmpty()) {
+                                Text("Message ONE PIECE AI...", color = Color(0xFF92929D), fontSize = 14.sp)
+                            }
+                            inner()
+                        }
+                    }
                 )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.Center
+                IconButton(
+                    onClick = {
+                        if (prompt.isNotBlank()) onStartChat(prompt.trim())
+                    },
+                    enabled = prompt.isNotBlank(),
+                    modifier = Modifier.size(44.dp).background(
+                        if (prompt.isNotBlank()) Color(0xFF7C3AED) else Color(0xFF383841),
+                        CircleShape
+                    )
                 ) {
-                    Text(
-                        text = "⚙",
-                        fontSize = 27.sp,
-                        color = colors.primary
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "Settings",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = colors.onSurface
-                    )
-
-                    Text(
-                        text = "Manage your app",
-                        fontSize = 11.sp,
-                        color = colors.onSurfaceVariant
-                    )
+                    Text("↑", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        // =================================
-        // ABOUT SECTION
-        // =================================
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = colors.surfaceVariant
-            )
-        ) {
-
-            Column(
-                modifier = Modifier.padding(18.dp)
-            ) {
-
-                Text(
-                    text = "About ONE PIECE AI",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onSurface
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "A personal AI assistant designed to help you think, learn, write and explore new possibilities.",
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp,
-                    color = colors.onSurfaceVariant
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // =================================
-        // FOOTER
-        // =================================
-
-        Text(
-            text = "ONE PIECE AI • Your Personal Assistant",
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-            fontSize = 11.sp,
-            color = colors.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
     }
+}
+
+@Composable
+private fun DrawerEntry(
+    icon: String,
+    label: String,
+    onClick: () -> Unit
+) {
+    NavigationDrawerItem(
+        icon = { Text(icon, fontSize = 20.sp, color = Color(0xFFB794F6)) },
+        label = { Text(label, color = Color.White, fontSize = 15.sp) },
+        selected = false,
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+        colors = NavigationDrawerItemDefaults.colors(
+            unselectedContainerColor = Color.Transparent,
+            selectedContainerColor = Color(0xFF292033)
+        )
+    )
 }
