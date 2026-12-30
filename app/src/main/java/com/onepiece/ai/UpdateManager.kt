@@ -172,7 +172,7 @@ object UpdateManager {
                         ).show()
                     } finally {
                         try {
-                            ContextCompat.unregisterReceiver(context, this)
+                            context.unregisterReceiver(this)
                         } catch (_: Exception) {
                         }
                     }
