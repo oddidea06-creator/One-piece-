@@ -59,7 +59,6 @@ jobs:
 
           umask 077
           KS="app/onepiece-release.jks"
-          trap 'rm -f "$KS" "$RUNNER_TEMP/check.csr" "$RUNNER_TEMP/keystore-check.log"' EXIT
 
           if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KS" 2>/dev/null; then
             echo "::error::KEYSTORE_BASE64 is not valid Base64. Paste the complete contents of the .base64.txt file, not its filename or path."
