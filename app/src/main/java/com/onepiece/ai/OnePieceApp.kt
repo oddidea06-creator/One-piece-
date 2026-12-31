@@ -6,7 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 
-private enum class AppScreen { WELCOME, PROFILE_SETUP, HOME, CHAT, SETTINGS, HISTORY, API_KEY, ABOUT }
+private enum class AppScreen { WELCOME, PROFILE_SETUP, HOME, CHAT, SETTINGS, HISTORY, API_KEY, ABOUT, SCREEN_SAVER }
 
 @Composable
 fun OnePieceApp() {
@@ -87,7 +87,8 @@ fun OnePieceApp() {
             apiKey = apiKey,
             onBack = { currentScreen = AppScreen.HOME.name },
             onChangeApiKey = { currentScreen = AppScreen.API_KEY.name },
-            onCheckUpdates = { UpdateManager.checkForUpdates(context) }
+            onCheckUpdates = { UpdateManager.checkForUpdates(context) },
+            onOpenScreenSaver = { currentScreen = AppScreen.SCREEN_SAVER.name }
         )
 
         AppScreen.HISTORY.name -> ChatHistoryScreen(
@@ -110,6 +111,10 @@ fun OnePieceApp() {
 
         AppScreen.ABOUT.name -> AboutScreen(
             onBack = { currentScreen = AppScreen.HOME.name }
+        )
+
+        AppScreen.SCREEN_SAVER.name -> ScreenSaverScreen(
+            onExit = { currentScreen = AppScreen.SETTINGS.name }
         )
 
         else -> currentScreen = AppScreen.HOME.name
