@@ -37,7 +37,7 @@ fun HomeScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val apiConnected = remember(context) {
-        mutableStateOf(loadStoredApiKey(context).isNotBlank())
+        mutableStateOf(ApiKeyStorage.getApiKey(context).isNotBlank())
     }
     val voiceInput = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
