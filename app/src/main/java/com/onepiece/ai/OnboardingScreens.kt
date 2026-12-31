@@ -2,6 +2,7 @@ package com.onepiece.ai
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -16,59 +17,137 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val WelcomeNavy = OnePiecePalette.Navy
-private val WelcomeGold = OnePiecePalette.Gold
-private val WelcomeRed = OnePiecePalette.Red
-private val WelcomeWhite = OnePiecePalette.Foam
+private val WelcomeNavy = Color(0xFF073650)
+private val WelcomeGold = Color(0xFFFFC65A)
+private val WelcomeRed = Color(0xFFB92D27)
+private val WelcomeWhite = Color(0xFFF8E9C9)
+private val WelcomePaper = Color(0xFFE9D4A8)
+private val WelcomeLeather = Color(0xFF6B3B20)
 
 @Composable
 fun WelcomeScreen(onContinue: () -> Unit) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+
     Box(
         Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFF071A2D), Color(0xFF0B3654), WelcomeNavy))
-        ).padding(26.dp),
-        contentAlignment = Alignment.Center
+            Brush.verticalGradient(listOf(Color(0xFF063B59), Color(0xFF031F33), Color(0xFF020F1D)))
+        ).windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("THE GRAND LINE", color = WelcomeGold, fontSize = 10.sp,
+                fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+            Spacer(Modifier.height(12.dp))
             Box(
-                Modifier.size(174.dp).background(
-                    Brush.radialGradient(listOf(WelcomeGold.copy(alpha = 0.24f), Color.Transparent)),
+                Modifier.size(150.dp).background(
+                    Brush.radialGradient(listOf(Color(0xFFFFD879), Color(0xFF9B5B28), Color(0xFF4B2818))),
                     CircleShape
-                ).border(1.dp, WelcomeGold.copy(alpha = 0.65f), CircleShape).padding(12.dp)
-                    .border(2.dp, WelcomeRed, CircleShape).padding(12.dp)
-                    .background(WelcomeRed, CircleShape),
+                ).border(4.dp, WelcomeGold, CircleShape).padding(8.dp)
+                    .border(2.dp, WelcomeLeather, CircleShape).padding(8.dp)
+                    .background(Brush.verticalGradient(listOf(WelcomeRed, Color(0xFF681E1B))), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("☠", color = WelcomeWhite, fontSize = 62.sp)
-                    Text("ONE PIECE", color = WelcomeWhite, fontSize = 14.sp,
+                    Text("👒", fontSize = 54.sp)
+                    Text("ONE PIECE", color = Color.White, fontSize = 13.sp,
                         fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                 }
             }
-            Spacer(Modifier.height(32.dp))
-            Text("ONE PIECE", color = WelcomeWhite, fontSize = 30.sp,
-                fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-            Text("ASSISTANT", color = WelcomeGold, fontSize = 19.sp,
-                fontWeight = FontWeight.ExtraBold, letterSpacing = 5.sp)
-            Spacer(Modifier.height(14.dp))
-            Text("YOUR VOYAGE. YOUR AI. YOUR RULES.",
-                color = OnePiecePalette.Muted, fontSize = 11.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp,
-                textAlign = TextAlign.Center)
-            Spacer(Modifier.height(38.dp))
-            Button(
-                onClick = onContinue,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = WelcomeGold, contentColor = WelcomeNavy)
-            ) { Text("BOARD THE SHIP  →", fontWeight = FontWeight.Black, letterSpacing = 1.sp) }
-            Spacer(Modifier.height(16.dp))
-            Text("Set up your local captain profile to begin.",
-                color = Color(0xFF89A9BD), fontSize = 11.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(17.dp))
+            Text("ONE PIECE ASSISTANT", color = WelcomeWhite, fontSize = 22.sp,
+                fontWeight = FontWeight.Black, letterSpacing = 0.7.sp, textAlign = TextAlign.Center)
+            Text("YOUR VOYAGE. YOUR AI.", color = WelcomeGold, fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+            Spacer(Modifier.height(20.dp))
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = WelcomePaper,
+                border = BorderStroke(3.dp, Color(0xFF9B6B32)),
+                shadowElevation = 12.dp
+            ) {
+                Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("WELCOME ABOARD", color = WelcomeLeather, fontSize = 19.sp,
+                        fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                    Text("Sign in to your adventure", color = Color(0xFF77502C), fontSize = 12.sp)
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedTextField(
+                        value = email, onValueChange = { email = it },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text("Email address") }, placeholder = { Text("captain@example.com") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color(0xFF382313), unfocusedTextColor = Color(0xFF382313),
+                            focusedBorderColor = WelcomeLeather, unfocusedBorderColor = Color(0xFFB58B55),
+                            focusedLabelColor = WelcomeLeather, unfocusedLabelColor = Color(0xFF77502C),
+                            cursorColor = WelcomeLeather
+                        )
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = password, onValueChange = { password = it },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text("Password") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color(0xFF382313), unfocusedTextColor = Color(0xFF382313),
+                            focusedBorderColor = WelcomeLeather, unfocusedBorderColor = Color(0xFFB58B55),
+                            focusedLabelColor = WelcomeLeather, unfocusedLabelColor = Color(0xFF77502C),
+                            cursorColor = WelcomeLeather
+                        )
+                    )
+                    Spacer(Modifier.height(15.dp))
+                    Button(
+                        onClick = { },
+                        enabled = false,
+                        modifier = Modifier.fillMaxWidth().height(51.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            disabledContainerColor = Color(0xFF8A765A),
+                            disabledContentColor = Color(0xFFF8E9C9)
+                        )
+                    ) {
+                        Text("SIGN IN  →", fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                    }
+                    Text("Email / Google account sign-in is not connected yet.",
+                        color = Color(0xFF76502E), fontSize = 10.sp,
+                        textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+                    Spacer(Modifier.height(13.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        HorizontalDivider(Modifier.weight(1f), color = Color(0xFFB58B55))
+                        Text("  OR  ", color = WelcomeLeather, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        HorizontalDivider(Modifier.weight(1f), color = Color(0xFFB58B55))
+                    }
+                    Spacer(Modifier.height(13.dp))
+                    OutlinedButton(
+                        onClick = onContinue,
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        border = BorderStroke(2.dp, WelcomeLeather),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = WelcomeLeather)
+                    ) {
+                        Text("CONTINUE AS GUEST", fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(15.dp))
+            Text("A NEW ADVENTURE IS WAITING", color = Color(0xFFD6E2E7),
+                fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         }
     }
 }
@@ -87,8 +166,9 @@ fun ProfileSetupScreen(
 
     Column(
         Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(WelcomeNavy, Color(0xFF0B2D4A)))
-        ).verticalScroll(rememberScrollState()).padding(22.dp),
+            Brush.verticalGradient(listOf(WelcomeNavy, Color(0xFF031F33)))
+        ).windowInsetsPadding(WindowInsets.safeDrawing)
+            .verticalScroll(rememberScrollState()).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
         Text("CAPTAIN REGISTRATION", color = WelcomeGold, fontSize = 10.sp,
@@ -96,7 +176,7 @@ fun ProfileSetupScreen(
         Text("Who is joining the crew?", color = WelcomeWhite, fontSize = 27.sp,
             fontWeight = FontWeight.Black)
         Text("Personalize your assistant before setting sail.",
-            color = OnePiecePalette.Muted, fontSize = 13.sp)
+            color = Color(0xFFD6E2E7), fontSize = 13.sp)
         OutlinedTextField(
             value = displayName, onValueChange = { displayName = it; error = null },
             modifier = Modifier.fillMaxWidth(), label = { Text("Your name") },
@@ -124,7 +204,7 @@ fun ProfileSetupScreen(
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Voice replies", color = WelcomeWhite, fontWeight = FontWeight.Bold)
-                    Text("Read assistant answers aloud", color = OnePiecePalette.Muted, fontSize = 11.sp)
+                    Text("Read assistant answers aloud", color = Color(0xFFD6E2E7), fontSize = 11.sp)
                 }
                 Switch(checked = voiceReplies, onCheckedChange = { voiceReplies = it })
             }
@@ -141,7 +221,7 @@ fun ProfileSetupScreen(
         ) { Text("SAVE PROFILE & SET SAIL", fontWeight = FontWeight.Black, color = Color.White) }
         Text(
             "This profile is stored on this device. Google / email account sign-in is not connected yet.",
-            color = Color(0xFF89A9BD), fontSize = 10.sp, lineHeight = 16.sp,
+            color = Color(0xFFD6E2E7), fontSize = 10.sp, lineHeight = 16.sp,
             textAlign = TextAlign.Center
         )
     }
