@@ -68,7 +68,9 @@ fun OnePieceApp() {
                 selectedChat = null
                 firstPrompt = prompt
                 currentScreen = AppScreen.CHAT.name
-            }
+            },
+            userName = profile.callName,
+            onOpenProfile = { currentScreen = AppScreen.PROFILE_SETUP.name }
         )
 
         AppScreen.CHAT.name -> ChatScreen(

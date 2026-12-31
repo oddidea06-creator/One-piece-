@@ -31,7 +31,9 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenAbout: () -> Unit,
-    onStartChat: (String) -> Unit
+    onStartChat: (String) -> Unit,
+    userName: String = "",
+    onOpenProfile: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -122,6 +124,9 @@ fun HomeScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.weight(1f))
+                IconButton(onClick = onOpenProfile) {
+                    Text("●", color = Color(0xFFB8A2FF), fontSize = 21.sp)
+                }
                 IconButton(onClick = onOpenSettings) {
                     Text("⚙", color = Color(0xFFCBD5E1), fontSize = 21.sp)
                 }
@@ -137,7 +142,7 @@ fun HomeScreen(
             )
             Spacer(Modifier.height(7.dp))
             Text(
-                "Ready when you are.",
+                if (userName.isNotBlank()) "Ready, $userName." else "Ready when you are.",
                 color = Color.White,
                 fontSize = 27.sp,
                 fontWeight = FontWeight.Bold
