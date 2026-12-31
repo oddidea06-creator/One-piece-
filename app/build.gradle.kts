@@ -15,7 +15,7 @@ android {
 
     defaultConfig {
         applicationId = "com.onepiece.ai"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 35
         versionCode = 13
         versionName = "3.1"
