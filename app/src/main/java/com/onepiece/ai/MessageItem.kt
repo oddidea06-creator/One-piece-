@@ -1,6 +1,7 @@
 package com.onepiece.ai
 
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -23,81 +24,81 @@ fun MessageItem(message: ChatMessage) {
     val isUser = message.isUser
     var speechEngine by remember { mutableStateOf<TextToSpeech?>(null) }
     var speechReady by remember { mutableStateOf(false) }
+    var isSpeaking by remember { mutableStateOf(false) }
+    var speechError by remember { mutableStateOf<String?>(null) }
+
+    fun speakMessage(engine: TextToSpeech) {
+        val result = engine.speak(message.text, TextToSpeech.QUEUE_FLUSH, null, "one-piece-${message.timestamp}")
+        if (result == TextToSpeech.ERROR) {
+            isSpeaking = false
+            speechError = "Voice playback could not start."
+        } else speechError = null
+    }
 
     DisposableEffect(Unit) {
         onDispose {
             speechEngine?.stop()
             speechEngine?.shutdown()
+            speechEngine = null
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
-    ) {
-        Text(
-            if (isUser) "You" else "ONE PIECE AI",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
+        Text(if (isUser) "You" else "ONE PIECE AI", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+            color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
         Surface(
             modifier = Modifier.widthIn(max = 340.dp),
-            shape = RoundedCornerShape(
-                topStart = 18.dp,
-                topEnd = 18.dp,
-                bottomStart = if (isUser) 18.dp else 5.dp,
-                bottomEnd = if (isUser) 5.dp else 18.dp
-            ),
+            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp,
+                bottomStart = if (isUser) 18.dp else 5.dp, bottomEnd = if (isUser) 5.dp else 18.dp),
             color = if (isUser) colors.primary else colors.surfaceVariant
         ) {
             Column(Modifier.padding(horizontal = 15.dp, vertical = 12.dp)) {
-                Text(
-                    text = message.text,
-                    color = if (isUser) colors.onPrimary else colors.onSurface,
-                    fontSize = 15.sp,
-                    lineHeight = 23.sp
-                )
+                Text(message.text, color = if (isUser) colors.onPrimary else colors.onSurface, fontSize = 15.sp, lineHeight = 23.sp)
                 if (!isUser && message.text.isNotBlank()) {
                     Spacer(Modifier.height(7.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(
-                            onClick = { clipboard.setText(AnnotatedString(message.text)) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                        ) { Text("Copy", fontSize = 11.sp) }
-
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { clipboard.setText(AnnotatedString(message.text)) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text("Copy", fontSize = 11.sp) }
                         TextButton(
                             onClick = {
-                                if (speechEngine == null) {
+                                speechError = null
+                                val current = speechEngine
+                                if (current?.isSpeaking == true) {
+                                    current.stop()
+                                    isSpeaking = false
+                                } else if (speechReady && current != null) {
+                                    speakMessage(current)
+                                } else if (current == null) {
                                     speechEngine = TextToSpeech(context) { status ->
-                                        speechReady = status == TextToSpeech.SUCCESS
-                                        if (speechReady) {
-                                            speechEngine?.language = Locale.getDefault()
-                                            speechEngine?.speak(
-                                                message.text,
-                                                TextToSpeech.QUEUE_FLUSH,
-                                                null,
-                                                "one-piece-" + message.timestamp
-                                            )
-                                        }
+                                        if (status == TextToSpeech.SUCCESS) {
+                                            speechEngine?.let { engine ->
+                                                val languageResult = engine.setLanguage(Locale.getDefault())
+                                                if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                                                    languageResult == TextToSpeech.LANG_NOT_SUPPORTED) engine.setLanguage(Locale.US)
+                                                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                                                    override fun onStart(utteranceId: String?) { isSpeaking = true }
+                                                    override fun onDone(utteranceId: String?) { isSpeaking = false }
+                                                    @Deprecated("Deprecated in Java")
+                                                    override fun onError(utteranceId: String?) {
+                                                        isSpeaking = false
+                                                        speechError = "Voice playback failed."
+                                                    }
+                                                    override fun onError(utteranceId: String?, errorCode: Int) {
+                                                        isSpeaking = false
+                                                        speechError = "Voice playback failed."
+                                                    }
+                                                })
+                                                speechReady = true
+                                                speakMessage(engine)
+                                            }
+                                        } else speechError = "Text-to-speech is unavailable on this device."
                                     }
-                                } else if (speechReady) {
-                                    speechEngine?.speak(
-                                        message.text,
-                                        TextToSpeech.QUEUE_FLUSH,
-                                        null,
-                                        "one-piece-" + message.timestamp
-                                    )
                                 }
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                        ) { Text("Listen", fontSize = 11.sp) }
+                        ) { Text(if (isSpeaking) "Stop" else "Listen", fontSize = 11.sp) }
                     }
+                    speechError?.let { Text(it, color = colors.error, fontSize = 11.sp) }
                 }
             }
         }
