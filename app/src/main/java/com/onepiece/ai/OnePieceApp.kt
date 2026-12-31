@@ -6,7 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 
-private enum class AppScreen { HOME, CHAT, SETTINGS, HISTORY, API_KEY, ABOUT }
+private enum class AppScreen { WELCOME, PROFILE_SETUP, HOME, CHAT, SETTINGS, HISTORY, API_KEY, ABOUT }
 
 @Composable
 fun OnePieceApp() {
@@ -14,7 +14,13 @@ fun OnePieceApp() {
     var apiKey by remember(context) { mutableStateOf(loadStoredApiKey(context)) }
     var selectedChat by remember { mutableStateOf<ChatSession?>(null) }
     var firstPrompt by remember { mutableStateOf("") }
-    var currentScreen by rememberSaveable { mutableStateOf(AppScreen.HOME.name) }
+    var profile by remember(context) { mutableStateOf(AssistantProfileStorage.load(context)) }
+    var currentScreen by rememberSaveable {
+        mutableStateOf(
+            if (AssistantProfileStorage.isSetupComplete(context)) AppScreen.HOME.name
+            else AppScreen.WELCOME.name
+        )
+    }
 
     fun saveApiKey(key: String) {
         val cleanKey = key.trim()
@@ -32,6 +38,23 @@ fun OnePieceApp() {
     }
 
     when (currentScreen) {
+        AppScreen.WELCOME.name -> WelcomeScreen(
+            onContinue = { currentScreen = AppScreen.PROFILE_SETUP.name }
+        )
+
+        AppScreen.PROFILE_SETUP.name -> ProfileSetupScreen(
+            initialProfile = profile,
+            onSave = { newProfile ->
+                try {
+                    AssistantProfileStorage.save(context, newProfile)
+                    profile = newProfile
+                    currentScreen = AppScreen.HOME.name
+                } catch (e: Exception) {
+                    Toast.makeText(context, e.message ?: "Unable to save profile.", Toast.LENGTH_LONG).show()
+                }
+            }
+        )
+
         AppScreen.HOME.name -> HomeScreen(
             onOpenChat = {
                 selectedChat = null
@@ -78,7 +101,7 @@ fun OnePieceApp() {
             currentApiKey = apiKey,
             onSave = { saveApiKey(it) },
             onBack = {
-                currentScreen = if (apiKey.isBlank()) AppScreen.API_KEY.name
+                currentScreen = if (apiKey.isBlank()) AppScreen.SETTINGS.name
                 else AppScreen.SETTINGS.name
             }
         )
