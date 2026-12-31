@@ -95,7 +95,11 @@ fun OnePieceApp() {
                 currentScreen = AppScreen.CHAT.name
             },
             userName = profile.callName,
-            onOpenProfile = { currentScreen = AppScreen.PROFILE_SETUP.name }
+            onOpenProfile = { currentScreen = AppScreen.PROFILE_SETUP.name },
+            onSignOut = {
+                authViewModel.signOut()
+                currentScreen = AppScreen.WELCOME.name
+            }
         )
 
         AppScreen.CHAT.name -> ChatScreen(
