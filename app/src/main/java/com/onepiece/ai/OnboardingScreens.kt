@@ -1,5 +1,6 @@
 package com.onepiece.ai
 
+import com.onepiece.ai.auth.AuthUiState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,10 +32,15 @@ private val WelcomePaper = Color(0xFFE9D4A8)
 private val WelcomeLeather = Color(0xFF6B3B20)
 
 @Composable
-fun WelcomeScreen(onContinue: () -> Unit) {
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-
+fun WelcomeScreen(
+    authState: AuthUiState,
+    onEmailChanged: (String) -> Unit,
+    onPasswordChanged: (String) -> Unit,
+    onSignInOrRegister: () -> Unit,
+    onToggleMode: () -> Unit,
+    onResetPassword: () -> Unit,
+    onContinue: () -> Unit
+) {
     Box(
         Modifier.fillMaxSize().background(
             Brush.verticalGradient(listOf(Color(0xFF063B59), Color(0xFF031F33), Color(0xFF020F1D)))
@@ -79,12 +85,14 @@ fun WelcomeScreen(onContinue: () -> Unit) {
                 shadowElevation = 12.dp
             ) {
                 Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("WELCOME ABOARD", color = WelcomeLeather, fontSize = 19.sp,
+                    Text(if (authState.isRegisterMode) "JOIN THE CREW" else "WELCOME ABOARD",
+                        color = WelcomeLeather, fontSize = 19.sp,
                         fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                    Text("Sign in to your adventure", color = Color(0xFF77502C), fontSize = 12.sp)
+                    Text(if (authState.isRegisterMode) "Create your captain account" else "Sign in to your adventure",
+                        color = Color(0xFF77502C), fontSize = 12.sp)
                     Spacer(Modifier.height(16.dp))
                     OutlinedTextField(
-                        value = email, onValueChange = { email = it },
+                        value = authState.email, onValueChange = onEmailChanged,
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("Email address") }, placeholder = { Text("captain@example.com") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -98,7 +106,7 @@ fun WelcomeScreen(onContinue: () -> Unit) {
                     )
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
-                        value = password, onValueChange = { password = it },
+                        value = authState.password, onValueChange = onPasswordChanged,
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("Password") },
                         visualTransformation = PasswordVisualTransformation(),
@@ -111,23 +119,43 @@ fun WelcomeScreen(onContinue: () -> Unit) {
                             cursorColor = WelcomeLeather
                         )
                     )
-                    Spacer(Modifier.height(15.dp))
+                    if (!authState.isRegisterMode) {
+                        TextButton(onClick = onResetPassword, enabled = !authState.isLoading,
+                            modifier = Modifier.align(Alignment.End)) {
+                            Text("Forgot password?", color = WelcomeLeather, fontSize = 11.sp)
+                        }
+                    } else {
+                        Text("Use at least 8 characters.", color = Color(0xFF76502E),
+                            fontSize = 10.sp, modifier = Modifier.align(Alignment.Start).padding(top = 6.dp))
+                    }
+                    authState.errorMessage?.let {
+                        Text(it, color = Color(0xFF9B1C1C), fontSize = 11.sp,
+                            textAlign = TextAlign.Center, modifier = Modifier.padding(top = 5.dp))
+                    }
+                    authState.successMessage?.let {
+                        Text(it, color = Color(0xFF28613A), fontSize = 11.sp,
+                            textAlign = TextAlign.Center, modifier = Modifier.padding(top = 5.dp))
+                    }
+                    Spacer(Modifier.height(12.dp))
                     Button(
-                        onClick = { },
-                        enabled = false,
+                        onClick = onSignInOrRegister,
+                        enabled = !authState.isLoading,
                         modifier = Modifier.fillMaxWidth().height(51.dp),
                         shape = RoundedCornerShape(13.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            disabledContainerColor = Color(0xFF8A765A),
-                            disabledContentColor = Color(0xFFF8E9C9)
-                        )
+                        colors = ButtonDefaults.buttonColors(containerColor = WelcomeRed)
                     ) {
-                        Text("SIGN IN  →", fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                        if (authState.isLoading) CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp
+                        ) else Text(if (authState.isRegisterMode) "CREATE ACCOUNT  →" else "SIGN IN  →",
+                            fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                     }
-                    Text("Email / Google account sign-in is not connected yet.",
-                        color = Color(0xFF76502E), fontSize = 10.sp,
-                        textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
-                    Spacer(Modifier.height(13.dp))
+                    TextButton(onClick = onToggleMode, enabled = !authState.isLoading) {
+                        Text(
+                            if (authState.isRegisterMode) "Already have an account? Sign in"
+                            else "New here? Create an account",
+                            color = WelcomeLeather, fontSize = 11.sp
+                        )
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         HorizontalDivider(Modifier.weight(1f), color = Color(0xFFB58B55))
                         Text("  OR  ", color = WelcomeLeather, fontSize = 10.sp, fontWeight = FontWeight.Bold)
