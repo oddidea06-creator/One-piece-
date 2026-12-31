@@ -195,9 +195,15 @@ fun HomeScreen(
             }
 
             Spacer(Modifier.height(20.dp))
+            // Main navigation: keep every core destination visible on the home dashboard.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HomeNavCard("⚙", "SETTINGS", "Ship controls", Modifier.weight(1f), onOpenSettings)
+                HomeNavCard("◷", "HISTORY", "Past conversations", Modifier.weight(1f), onOpenHistory)
+                HomeNavCard("⚙", "SETTINGS", "AI key & updates", Modifier.weight(1f), onOpenSettings)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 HomeNavCard("ⓘ", "ABOUT", "About this voyage", Modifier.weight(1f), onOpenAbout)
+                HomeNavCard("👤", "PROFILE", "Captain details", Modifier.weight(1f), onOpenProfile)
             }
             Spacer(Modifier.height(17.dp))
             Text("THE ADVENTURE NEVER ENDS", color = Treasure, fontSize = 10.sp,
