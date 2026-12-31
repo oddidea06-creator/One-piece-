@@ -195,16 +195,6 @@ fun HomeScreen(
             }
 
             Spacer(Modifier.height(20.dp))
-            // Main navigation: keep every core destination visible on the home dashboard.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HomeNavCard("◷", "HISTORY", "Past conversations", Modifier.weight(1f), onOpenHistory)
-                HomeNavCard("⚙", "SETTINGS", "AI key & updates", Modifier.weight(1f), onOpenSettings)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HomeNavCard("ⓘ", "ABOUT", "About this voyage", Modifier.weight(1f), onOpenAbout)
-                HomeNavCard("👤", "PROFILE", "Captain details", Modifier.weight(1f), onOpenProfile)
-            }
             Spacer(Modifier.height(17.dp))
             Text("THE ADVENTURE NEVER ENDS", color = Treasure, fontSize = 10.sp,
                 fontWeight = FontWeight.Black, letterSpacing = 2.sp,
@@ -213,22 +203,3 @@ fun HomeScreen(
     }
 }
 
-@Composable
-private fun HomeNavCard(icon: String, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.height(91.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF4A2D1C),
-        border = BorderStroke(2.dp, Color(0xFFC08A43)),
-        shadowElevation = 5.dp
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(icon, color = Treasure, fontSize = 21.sp)
-            Text(title, color = PaperLight, fontSize = 11.sp, fontWeight = FontWeight.Black,
-                letterSpacing = 1.sp)
-            Text(subtitle, color = Color(0xFFD9BE91), fontSize = 9.sp)
-        }
-    }
-}
