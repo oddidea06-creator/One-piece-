@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "342242264062",
+    "project_id": "one-22-2a41f",
+    "storage_bucket": "one-22-2a41f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:342242264062:android:530425322692b56f31f6af",
+        "android_client_info": {
+          "package_name": "com.onepiece.ai"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyC056H2U5PuxJKAwjWLpbfFUMwmCdcxZf0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
