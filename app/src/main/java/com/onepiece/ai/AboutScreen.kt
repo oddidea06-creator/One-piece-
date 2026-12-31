@@ -31,14 +31,14 @@ fun AboutScreen(onBack: () -> Unit) {
         ) {
             Spacer(Modifier.height(50.dp))
             Text("ONE PIECE", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
-            Text("AI", color = Color(0xFFB794F6), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("ASSISTANT", color = Color(0xFFB794F6), fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(22.dp))
             Text("Your personal AI assistant", color = Color.White, fontSize = 17.sp)
             Spacer(Modifier.height(12.dp))
-            Text("Version 3.0", color = Color(0xFFB7B7C2), fontSize = 13.sp)
+            Text("Version ${BuildConfig.VERSION_NAME}", color = Color(0xFFB7B7C2), fontSize = 13.sp)
             Spacer(Modifier.height(34.dp))
             Text(
-                "ONE PIECE AI uses Google Gemini. Your API key is encrypted and stored on this device. Your prompts are sent to Google to generate responses. Turn on Web Search in chat when you need current information and source links.",
+                "ONE PIECE ASSISTANT connects to Google Gemini using your separately configured API key. The key is encrypted and stored on this device. Prompts are sent to Google to generate responses. Turn on Web Search when you need current information and source links.",
                 color = Color(0xFFB7B7C2),
                 fontSize = 14.sp,
                 lineHeight = 22.sp

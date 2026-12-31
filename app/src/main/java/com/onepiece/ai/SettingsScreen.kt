@@ -200,7 +200,7 @@ fun SettingsScreen(
                     )
 
                     Text(
-                        text = "Check whether a newer version of ONE PIECE AI is available.",
+                        text = "Check whether a newer version of ONE PIECE ASSISTANT is available.",
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
                         color = colors.onSurfaceVariant
@@ -245,7 +245,7 @@ fun SettingsScreen(
                 ) {
 
                     Text(
-                        text = "ONE PIECE AI",
+                        text = "ONE PIECE ASSISTANT",
                         fontSize = 19.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = colors.primary
@@ -282,7 +282,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.weight(1f))
 
             Text(
-                text = "ONE PIECE AI",
+                text = "ONE PIECE ASSISTANT",
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 fontSize = 11.sp,

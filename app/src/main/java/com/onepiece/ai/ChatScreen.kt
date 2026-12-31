@@ -177,7 +177,7 @@ fun ChatScreen(
             ) {
                 Spacer(Modifier.height(22.dp))
                 Text(
-                    "ONE PIECE AI",
+                    "ONE PIECE ASSISTANT",
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
                     color = colors.primary,
                     fontSize = 21.sp,
@@ -248,7 +248,7 @@ fun ChatScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "ONE PIECE AI",
+                        "ONE PIECE ASSISTANT",
                         fontSize = 16.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
                         color = colors.onSurface
@@ -383,7 +383,7 @@ fun ChatScreen(
                             onValueChange = { inputText = it },
                             modifier = Modifier.weight(1f),
                             enabled = !isGenerating,
-                            placeholder = { Text("Message ONE PIECE AI…") },
+                            placeholder = { Text("Message ONE PIECE ASSISTANT…") },
                             shape = RoundedCornerShape(24.dp),
                             maxLines = 5,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

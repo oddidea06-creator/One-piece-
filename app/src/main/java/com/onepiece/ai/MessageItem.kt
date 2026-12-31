@@ -44,7 +44,7 @@ fun MessageItem(message: ChatMessage) {
     }
 
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
-        Text(if (isUser) "You" else "ONE PIECE AI", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+        Text(if (isUser) "You" else "ONE PIECE ASSISTANT", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
             color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
         Surface(
             modifier = Modifier.widthIn(max = 340.dp),
