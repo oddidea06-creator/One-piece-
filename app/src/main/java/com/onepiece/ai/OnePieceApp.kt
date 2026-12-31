@@ -88,11 +88,14 @@ fun OnePieceApp() {
             onBack = { currentScreen = AppScreen.HOME.name },
             onChangeApiKey = { currentScreen = AppScreen.API_KEY.name },
             onCheckUpdates = { UpdateManager.checkForUpdates(context) },
-            onOpenScreenSaver = { currentScreen = AppScreen.SCREEN_SAVER.name }
+            onOpenScreenSaver = { currentScreen = AppScreen.SCREEN_SAVER.name },
+            onOpenHistory = { currentScreen = AppScreen.HISTORY.name },
+            onOpenAbout = { currentScreen = AppScreen.ABOUT.name },
+            onOpenProfile = { currentScreen = AppScreen.PROFILE_SETUP.name }
         )
 
         AppScreen.HISTORY.name -> ChatHistoryScreen(
-            onBack = { currentScreen = AppScreen.HOME.name },
+            onBack = { currentScreen = AppScreen.SETTINGS.name },
             onOpenChat = { session ->
                 selectedChat = session
                 firstPrompt = ""
@@ -110,7 +113,7 @@ fun OnePieceApp() {
         )
 
         AppScreen.ABOUT.name -> AboutScreen(
-            onBack = { currentScreen = AppScreen.HOME.name }
+            onBack = { currentScreen = AppScreen.SETTINGS.name }
         )
 
         AppScreen.SCREEN_SAVER.name -> ScreenSaverScreen(
