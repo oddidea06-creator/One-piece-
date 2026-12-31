@@ -27,7 +27,8 @@ fun SettingsScreen(
     onOpenScreenSaver: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenAbout: () -> Unit,
-    onOpenProfile: () -> Unit
+    onOpenProfile: () -> Unit,
+    onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember(context) {
@@ -126,6 +127,18 @@ fun SettingsScreen(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = OnePiecePalette.Gold)) {
                     Text("ABOUT ONE PIECE ASSISTANT")
+                }
+            }
+
+            SettingsHeading("ACCOUNT")
+            SettingsPanel {
+                Text("Account security", color = OnePiecePalette.Foam, fontWeight = FontWeight.Bold)
+                Text("Sign out of your Firebase account on this device.",
+                    color = OnePiecePalette.Muted, fontSize = 12.sp)
+                OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OnePiecePalette.Gold)) {
+                    Text("SIGN OUT")
                 }
             }
 
