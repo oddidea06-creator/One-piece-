@@ -12,6 +12,9 @@ on:
 permissions:
   contents: write
 
+env:
+  EXPECTED_FINGERPRINT: "6220AB18041DC75063D4D6764EACA13C1236C959B3ED2C8F9E8023DAF21B9C30"
+
 jobs:
   build:
     name: Build signed Android release APK
@@ -38,64 +41,54 @@ jobs:
       - name: Compile Debug build (source validation)
         run: gradle assembleDebug
 
-      - name: Restore permanent signing keystore
+      - name: Restore and verify permanent signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-        run: |
-          test -n "$KEYSTORE_BASE64" || { echo "Missing KEYSTORE_BASE64 secret"; exit 1; }
-          test -n "$KEYSTORE_PASSWORD" || { echo "Missing KEYSTORE_PASSWORD secret"; exit 1; }
-          test -n "$KEY_ALIAS" || { echo "Missing KEY_ALIAS secret"; exit 1; }
-
-          # Accept a raw Base64 value copied from Android keytool, including wrapped
-          # lines or accidental surrounding labels/quotes. Do not truncate the key.
-          python3 - <<'PY'
-          import base64, os, re, sys
-          raw = os.environ["KEYSTORE_BASE64"]
-          match = re.search(r"(MII[A-Za-z0-9+/=]+|/u3\+[A-Za-z0-9+/=]+)", raw)
-          if not match:
-              print("KEYSTORE_BASE64 format check failed. Safe diagnostic: length=%d, first4=%r" % (len(raw), raw[:4]))
-              sys.exit(1)
-          payload = match.group(1)
-          try:
-              data = base64.b64decode(payload, validate=True)
-          except Exception as exc:
-              print("KEYSTORE_BASE64 Base64 decoding failed: " + str(exc))
-              sys.exit(1)
-          with open("app/onepiece-release.jks", "wb") as f:
-              f.write(data)
-          print("Keystore Base64 decoded; encoded_length=%d" % len(payload))
-          PY
-          test -s app/onepiece-release.jks || { echo "Decoded keystore is empty"; exit 1; }
-          chmod 600 app/onepiece-release.jks
-
-          if ! keytool -list -v -keystore app/onepiece-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /tmp/keystore-check.log 2>&1; then
-            echo "GitHub secret did not decode to a readable keystore. The local keystore is valid, so the copied Base64 secret is the remaining issue."
-            tail -n 4 /tmp/keystore-check.log
-            exit 1
-          fi
-
-          EXPECTED_FINGERPRINT="6220AB18041DC75063D4D6764EACA13C1236C959B3ED2C8F9E8023DAF21B9C30"
-          ACTUAL_FINGERPRINT="$(sed -n 's/.*SHA256: //p' /tmp/keystore-check.log | head -n 1 | tr -d ':')"
-          if [ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
-            echo "Decoded keystore is valid, but it is NOT the permanent app key."
-            echo "Expected certificate fingerprint: $EXPECTED_FINGERPRINT"
-            echo "Actual certificate fingerprint:   $ACTUAL_FINGERPRINT"
-            exit 1
-          fi
-          echo "Permanent keystore restored and certificate fingerprint matched."
-
-      - name: Verify signing configuration
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
         run: |
-          test -n "$KEYSTORE_PASSWORD" || { echo "Missing KEYSTORE_PASSWORD secret"; exit 1; }
-          test -n "$KEY_ALIAS" || { echo "Missing KEY_ALIAS secret"; exit 1; }
-          test -n "$KEY_PASSWORD" || { echo "Missing KEY_PASSWORD secret"; exit 1; }
-          keytool -list -keystore app/onepiece-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS"
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing required GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+
+          umask 077
+          KS="app/onepiece-release.jks"
+          trap 'rm -f "$KS" "$RUNNER_TEMP/check.csr" "$RUNNER_TEMP/keystore-check.log"' EXIT
+
+          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KS" 2>/dev/null; then
+            echo "::error::KEYSTORE_BASE64 is not valid Base64. Paste the complete contents of the .base64.txt file, not its filename or path."
+            exit 1
+          fi
+
+          if [[ ! -s "$KS" ]] || [[ "$(stat -c %s "$KS")" -lt 1000 ]]; then
+            echo "::error::Decoded keystore is empty or unexpectedly small. Check that the complete Base64 text was saved."
+            exit 1
+          fi
+          chmod 600 "$KS"
+
+          if ! keytool -list -v -keystore "$KS" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" > "$RUNNER_TEMP/keystore-check.log" 2>&1; then
+            echo "::error::Cannot open the decoded keystore. Check the keystore contents, KEYSTORE_PASSWORD and KEY_ALIAS."
+            exit 1
+          fi
+
+          ACTUAL="$(sed -n 's/.*SHA256: //p' "$RUNNER_TEMP/keystore-check.log" | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [[ "$ACTUAL" != "$EXPECTED_FINGERPRINT" ]]; then
+            echo "::error::Keystore certificate fingerprint does not match the expected permanent app signing key."
+            exit 1
+          fi
+
+          if ! keytool -certreq -keystore "$KS" -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD -alias "$KEY_ALIAS" -file "$RUNNER_TEMP/check.csr" >/dev/null 2>&1; then
+            echo "::error::KEY_PASSWORD cannot unlock the private key for the configured alias."
+            exit 1
+          fi
+
+          echo "Permanent keystore restored, private key unlocked, and certificate fingerprint matched."
 
       - name: Build signed Release APK
         env:
@@ -104,12 +97,26 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleRelease
 
-      - name: Verify signed APK
+      - name: Verify signed APK certificate
+        shell: bash
         run: |
+          set -euo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          $ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner verify --verbose "$APK"
+          BUILD_TOOLS="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          APKSIGNER="$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner"
+          CERTS="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          ACTUAL="$(printf '%s\n' "$CERTS" | grep -iE 'certificate SHA-256 digest:' | awk '{print toupper($NF)}' | sort -u)"
+          if [[ "$ACTUAL" != "$EXPECTED_FINGERPRINT" ]]; then
+            echo "::error::The generated APK is not signed with the expected permanent app signing certificate."
+            exit 1
+          fi
+          echo "APK signature verified against the permanent app certificate."
           ls -lh "$APK"
+
+      - name: Remove restored keystore
+        if: always()
+        run: rm -f app/onepiece-release.jks
 
       - name: Create ZIP Package
         run: |
