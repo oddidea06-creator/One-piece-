@@ -5,12 +5,21 @@ import android.widget.Toast
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.onepiece.ai.auth.AuthRepository
+import com.onepiece.ai.auth.AuthViewModel
 
 private enum class AppScreen { WELCOME, PROFILE_SETUP, HOME, CHAT, SETTINGS, HISTORY, API_KEY, ABOUT, SCREEN_SAVER }
 
 @Composable
 fun OnePieceApp() {
     val context = LocalContext.current
+    val authRepository = remember(context) { AuthRepository(context) }
+    val authViewModel: AuthViewModel = viewModel(
+        factory = remember(authRepository) { AuthViewModel.Factory(authRepository) }
+    )
+    val authState by authViewModel.state.collectAsStateWithLifecycle()
     var apiKey by remember(context) { mutableStateOf(loadStoredApiKey(context)) }
     var selectedChat by remember { mutableStateOf<ChatSession?>(null) }
     var firstPrompt by remember { mutableStateOf("") }
@@ -20,6 +29,16 @@ fun OnePieceApp() {
             if (AssistantProfileStorage.isSetupComplete(context)) AppScreen.HOME.name
             else AppScreen.WELCOME.name
         )
+    }
+
+    LaunchedEffect(authState.isAuthenticated) {
+        if (authState.isAuthenticated && currentScreen == AppScreen.WELCOME.name) {
+            currentScreen = if (AssistantProfileStorage.isSetupComplete(context)) {
+                AppScreen.HOME.name
+            } else {
+                AppScreen.PROFILE_SETUP.name
+            }
+        }
     }
 
     fun saveApiKey(key: String) {
@@ -39,6 +58,12 @@ fun OnePieceApp() {
 
     when (currentScreen) {
         AppScreen.WELCOME.name -> WelcomeScreen(
+            authState = authState,
+            onEmailChanged = authViewModel::onEmailChanged,
+            onPasswordChanged = authViewModel::onPasswordChanged,
+            onSignInOrRegister = authViewModel::signInOrRegister,
+            onToggleMode = authViewModel::toggleMode,
+            onResetPassword = authViewModel::resetPassword,
             onContinue = { currentScreen = AppScreen.PROFILE_SETUP.name }
         )
 
