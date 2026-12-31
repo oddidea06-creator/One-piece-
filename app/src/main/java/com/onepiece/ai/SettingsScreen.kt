@@ -24,7 +24,10 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onChangeApiKey: () -> Unit,
     onCheckUpdates: () -> Unit,
-    onOpenScreenSaver: () -> Unit
+    onOpenScreenSaver: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onOpenProfile: () -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember(context) {
@@ -98,6 +101,31 @@ fun SettingsScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = OnePiecePalette.Gold,
                         contentColor = OnePiecePalette.Navy), shape = RoundedCornerShape(12.dp)) {
                     Text("CHECK FOR UPDATES", fontWeight = FontWeight.Black)
+                }
+            }
+
+            SettingsHeading("YOUR APP")
+            SettingsPanel {
+                Text("Conversation history", color = OnePiecePalette.Foam, fontWeight = FontWeight.Bold)
+                Text("Open and continue your saved conversations.", color = OnePiecePalette.Muted, fontSize = 12.sp)
+                OutlinedButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OnePiecePalette.Gold)) {
+                    Text("OPEN CHAT HISTORY")
+                }
+                HorizontalDivider(color = Color(0xFF315B75))
+                Text("Captain profile", color = OnePiecePalette.Foam, fontWeight = FontWeight.Bold)
+                OutlinedButton(onClick = onOpenProfile, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OnePiecePalette.Gold)) {
+                    Text("EDIT PROFILE")
+                }
+                HorizontalDivider(color = Color(0xFF315B75))
+                Text("About this app", color = OnePiecePalette.Foam, fontWeight = FontWeight.Bold)
+                OutlinedButton(onClick = onOpenAbout, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OnePiecePalette.Gold)) {
+                    Text("ABOUT ONE PIECE ASSISTANT")
                 }
             }
 
