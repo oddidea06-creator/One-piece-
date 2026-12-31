@@ -72,7 +72,7 @@ fun SettingsScreen(
             // =================================
 
             SettingsSectionTitle(
-                title = "AI Connection"
+                title = "AI Brain"
             )
 
             Card(
@@ -96,7 +96,7 @@ fun SettingsScreen(
                         ) {
 
                             Text(
-                                text = "Gemini API",
+                                text = "Gemini Brain",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.onSurface
