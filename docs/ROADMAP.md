@@ -1,10 +1,9 @@
-# ONE PIECE AI Development Roadmap
+# ONE PIECE ASSISTANT Development Roadmap
 
-Product direction: Complete AI Assistant
-Design direction: Premium futuristic
-Connectivity: Online AI only
-
-This roadmap prioritizes data safety and a reliable release channel before adding new features.
+Product direction: Complete personal AI assistant and permission-based agent.
+Product name: ONE PIECE ASSISTANT (permanent).
+Design direction: Premium, modern, dark-first, lightweight Android UI.
+First AI brain: Google Gemini. Provider-independent architecture is a future goal.
 
 ## Phase 0: Safe foundation and release continuity
 
@@ -14,72 +13,80 @@ This roadmap prioritizes data safety and a reliable release channel before addin
 - Keep Gradle versionCode/versionName aligned with update.json.
 - Restrict update metadata to official HTTPS GitHub release assets.
 - Verify every release APK signature and test upgrades from the previous permanent-signed release.
-- Add a user-controlled chat export/import flow before any signing migration or destructive reinstall.
-- Explain that Android confirms sideloaded installs and that a signing-key change cannot update an app in place.
+- Keep user-controlled chat export/import available before any signing migration or destructive reinstall.
 - Never silently upload chats, API keys, or user files.
+- Preserve the application ID, signing identity, local history, encrypted Gemini key, and existing integrations during redesign.
 
-## Phase 1: Premium futuristic interface
+## Phase 1: ONE PIECE ASSISTANT foundation and identity
 
-- Create a consistent design system: colors, typography, spacing, shapes, and motion.
-- Build a polished home dashboard with clear entry points to Chat, Voice, Documents, Images, and Tools.
-- Improve chat bubbles, composer, loading states, empty states, and navigation.
+- Complete the repository audit and maintain the confirmed baseline in docs/STEP1_FOUNDATION.md.
+- Replace the chatbot-first entry experience with Welcome, Account, Personal Setup, Gemini Brain Connection, and Assistant Dashboard.
+- Keep app account authentication separate from Gemini API authentication.
+- Use real account authentication only; do not ship a fake local username/password login.
+- Recommended account provider: Firebase Authentication with Email/Password and Google Sign-In.
+- Require the owner's Firebase project configuration and SHA fingerprints before enabling live authentication.
+- Store initial profile preferences locally: display name, assistant form of address, language, response style, and voice preference.
+- Keep Gemini API keys encrypted using Android Keystore.
+- Build a separate Brain screen with connection status, model selection, reconnect/disconnect, and safe validation.
+- Keep the Dashboard accessible when Gemini is disconnected, while clearly disabling AI-dependent actions.
+- Add navigation for Home, Voice, AI Brain, Tools, Memory, Automations, Profile, and Settings.
+- Mark unfinished tools as coming soon; never show fake connected states.
+
+Acceptance: onboarding and navigation are coherent; account auth is real when configured; Gemini remains independently connectable; existing data and core chat features remain intact.
+
+## Phase 2: Premium assistant workspace
+
+- Establish consistent colors, typography, spacing, shapes, and subtle motion.
+- Build the assistant dashboard with clear status, quick actions, and recent activity.
+- Improve chat bubbles, composer, streaming, empty states, and navigation.
+- Preserve chat search, rename, export/import, and delete with confirmation.
 - Support light/dark themes and accessible contrast.
-- Keep animations lightweight for mid-range Android devices.
+- Keep animations lightweight for Android 11-class hardware.
 
-Acceptance: UI remains responsive on Android 11-class hardware; all existing chat actions remain usable.
-
-## Phase 2: AI conversation workspace
-
-- Keep Gemini API access online and user-key based.
-- Improve conversation context handling and per-chat settings.
-- Add chat search, rename, pin, archive, and delete with confirmation.
-- Preserve Quick, Smart, and Deep modes.
-- Add clear model capability labels and graceful API/rate-limit errors.
-- Add optional per-chat system instructions.
-
-Acceptance: conversations remain isolated, history persists locally, and errors never erase drafts.
+Acceptance: UI remains responsive on mid-range devices; all existing chat actions remain usable.
 
 ## Phase 3: Voice assistant
 
 - Improve speech-to-text input and permission handling.
 - Add play, pause, stop, and playback-speed controls for spoken answers.
 - Offer language selection and clear microphone/listening states.
-- Keep voice processing online only where required and explain network use.
+- Add wake-word support only if it can be implemented safely and reliably within Android background limits.
+- Explain network use and microphone permissions clearly.
 
-Acceptance: voice features work without blocking chat and fail gracefully when permissions or network are unavailable.
+Acceptance: voice features work without blocking other screens and fail gracefully when permissions or network are unavailable.
 
-## Phase 4: Document assistant
+## Phase 4: Agent core and tools
 
-- Import supported PDFs and text documents through Android's document picker.
-- Extract text safely, show file name and size, and ask before processing.
-- Summarize, explain, translate, and answer questions about selected documents.
-- Set file-size and request-length limits; do not upload files without explicit user action.
+- Introduce a tool registry with capability descriptions and explicit permission requirements.
+- Add task planning, step tracking, cancellation, and user-visible progress.
+- Require confirmation before sending messages, deleting files, making purchases, or performing other consequential actions.
+- Start with safe, reversible actions and expand gradually.
+- Keep tool execution auditable and never claim an action succeeded before verifying its result.
 
-Acceptance: unsupported, encrypted, oversized, or unreadable files show useful errors without crashing.
+Acceptance: agent tasks are bounded, cancellable, permission-gated, and report truthful outcomes.
 
-## Phase 5: Image assistant
+## Phase 5: Productivity and connected services
 
-- Let users select or capture an image with explicit permission.
-- Send images only after the user submits a prompt.
-- Support image understanding first; add image generation only when the chosen Gemini model/API supports it.
-- Show upload status and network/data-use notices.
+- Add browser research and source summaries.
+- Add document import and user-confirmed processing.
+- Add image understanding and supported image workflows.
+- Add optional integrations such as calendar, email, and messaging only after explicit connection and permissions.
+- Keep credentials out of source code and APK assets.
 
-Acceptance: image requests show clear progress, errors, and user-controlled retry.
+Acceptance: each integration has a clear connection state, permissions, error handling, and disconnect control.
 
-## Phase 6: Productivity toolkit
+## Phase 6: Memory and personalization
 
-- Writing and rewriting
-- Translation and language practice
-- Summaries and explanations
-- Coding help and formatted code blocks
-- Brainstorming and planning
-- Reusable prompt templates
+- Add user-controlled memory review, editing, and deletion.
+- Separate short-term task context from long-term preferences.
+- Explain what is stored and where.
+- Do not silently sync personal data across devices.
 
-Acceptance: tools are easy to discover and preserve the user's ability to edit before sending.
+Acceptance: memory is transparent, editable, and does not store sensitive details without a clear need and permission.
 
 ## Phase 7: Reliability, privacy, and release quality
 
-- Add unit tests for update metadata parsing, version comparisons, and chat storage.
+- Add unit tests for profile storage, auth state, update metadata, version comparisons, and chat storage.
 - Add regression tests for API-key storage and chat history.
 - Review Android permissions and exported components.
 - Add network timeouts, cancellation, and safe error messages.
@@ -87,9 +94,14 @@ Acceptance: tools are easy to discover and preserve the user's ability to edit b
 - Test install, update, rollback guidance, and fresh install on supported Android versions.
 - Maintain changelog and release notes.
 
+Acceptance: critical user flows pass CI and device testing; data and signing continuity are preserved.
+
 ## Product boundaries
 
-- Online AI only. No claim of offline Gemini inference.
+- Online AI only unless a genuinely supported on-device model is added later.
+- No claim of offline Gemini inference.
 - No silent cloud sync, analytics, or background collection.
-- No hard-coded API keys or committed signing credentials.
+- No hard-coded API keys, Firebase service-account secrets, or committed signing credentials.
+- Google account sign-in does not automatically connect Gemini API.
 - No destructive migration or uninstall instruction until user data export/import is available and tested.
+- No public release or merge to main without explicit approval.
