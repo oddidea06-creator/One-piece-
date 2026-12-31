@@ -21,16 +21,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val SeaNavy = Color(0xFF061629)
-private val DeepOcean = Color(0xFF0B2D4A)
-private val PirateRed = Color(0xFFE4473F)
-private val TreasureGold = Color(0xFFFFC857)
-private val FoamWhite = Color(0xFFF4F7FA)
+private val MapInk = Color(0xFF382313)
+private val OldPaper = Color(0xFFE8D0A0)
+private val PaperLight = Color(0xFFF6E8C7)
+private val Leather = Color(0xFF6C351B)
+private val Treasure = Color(0xFFFFC65A)
+private val Sea = Color(0xFF075477)
+private val SeaDeep = Color(0xFF032A43)
+private val PirateRed = Color(0xFFB92D27)
 
 @Composable
 fun HomeScreen(
@@ -53,165 +57,172 @@ fun HomeScreen(
         if (!spoken.isNullOrBlank()) onStartChat(spoken)
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(SeaNavy, DeepOcean, Color(0xFF071B2B))))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp)
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF063B59), SeaDeep, Color(0xFF021D31)))
+        )
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 18.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("THE GRAND LINE", color = TreasureGold, fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
-                Text("ONE PIECE ASSISTANT", color = FoamWhite, fontSize = 17.sp,
-                    fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-            }
-            IconButton(onClick = onOpenProfile) {
-                Text("◉", color = TreasureGold, fontSize = 27.sp)
-            }
-            IconButton(onClick = onOpenSettings) {
-                Text("⚙", color = FoamWhite, fontSize = 23.sp)
-            }
-        }
-
-        Surface(
-            color = Color(0xFF123B58).copy(alpha = 0.75f),
-            shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.dp, Color(0xFF4C7891).copy(alpha = 0.5f))
-        ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(9.dp).background(
-                    if (apiConnected.value) Color(0xFF5BE0A0) else TreasureGold, CircleShape))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("GEMINI BRAIN", color = Color(0xFFA9C5D7), fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-                    Text(if (apiConnected.value) "AI core ready" else "Connect your AI core",
-                        color = FoamWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                TextButton(onClick = onOpenSettings) {
-                    Text(if (apiConnected.value) "MANAGE" else "CONNECT",
-                        color = TreasureGold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(30.dp))
-        Text(if (userName.isNotBlank()) "AHOY, ${userName.uppercase()}!" else "AHOY, CAPTAIN!",
-            modifier = Modifier.fillMaxWidth(), color = FoamWhite, fontSize = 25.sp,
-            fontWeight = FontWeight.Black, textAlign = TextAlign.Center, letterSpacing = 1.sp)
-        Spacer(Modifier.height(5.dp))
-        Text("Your next idea is waiting beyond the horizon.",
-            modifier = Modifier.fillMaxWidth(), color = Color(0xFFA9C0D1), fontSize = 13.sp,
-            textAlign = TextAlign.Center)
-
-        Spacer(Modifier.height(25.dp))
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(254.dp)
-                    .background(Brush.radialGradient(listOf(
-                        TreasureGold.copy(alpha = 0.18f),
-                        PirateRed.copy(alpha = 0.10f),
-                        Color.Transparent
-                    )), CircleShape)
-                    .border(1.dp, TreasureGold.copy(alpha = 0.28f), CircleShape),
-                contentAlignment = Alignment.Center
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier.size(218.dp).border(2.dp, TreasureGold.copy(alpha = 0.75f), CircleShape)
-                        .padding(9.dp).border(1.dp, Color(0xFF6E9CB5), CircleShape)
-                        .padding(9.dp).background(
-                            Brush.linearGradient(listOf(Color(0xFF174D70), Color(0xFF071B30))),
-                            CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Surface(
-                        onClick = onOpenChat,
-                        modifier = Modifier.size(148.dp),
-                        shape = CircleShape,
-                        color = PirateRed,
-                        border = BorderStroke(4.dp, TreasureGold),
-                        shadowElevation = 16.dp
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center) {
-                            Text("☠", color = FoamWhite, fontSize = 43.sp)
-                            Text("ONE PIECE", color = FoamWhite, fontSize = 14.sp,
-                                fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                            Text("TAP TO AWAKEN", color = TreasureGold, fontSize = 8.sp,
-                                fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+                Column(Modifier.weight(1f)) {
+                    Text("THE GRAND LINE", color = Treasure, fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
+                    Text("ONE PIECE ASSISTANT", color = PaperLight, fontSize = 18.sp,
+                        fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Surface(shape = CircleShape, color = Color(0xFF432817),
+                        border = BorderStroke(1.dp, Treasure)) {
+                        Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                            Text("⚙", color = Treasure, fontSize = 22.sp)
                         }
                     }
                 }
             }
-        }
-        Spacer(Modifier.height(14.dp))
-        Text("TOUCH THE LOG POSE", modifier = Modifier.fillMaxWidth(),
-            color = TreasureGold, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-            letterSpacing = 2.sp, textAlign = TextAlign.Center)
-        Text("Open your JARVIS-style assistant",
-            modifier = Modifier.fillMaxWidth(), color = Color(0xFFA9C0D1),
-            fontSize = 12.sp, textAlign = TextAlign.Center)
 
-        Spacer(Modifier.height(27.dp))
-        Button(
-            onClick = {
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to ONE PIECE ASSISTANT")
+            Spacer(Modifier.height(16.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = PaperLight,
+                border = BorderStroke(2.dp, Color(0xFF9B6B32)),
+                shadowElevation = 7.dp
+            ) {
+                Column(Modifier.padding(horizontal = 15.dp, vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(9.dp).background(
+                            if (apiConnected.value) Color(0xFF24834E) else Color(0xFFB4771B), CircleShape))
+                        Spacer(Modifier.width(9.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("GEMINI BRAIN", color = Leather, fontSize = 9.sp,
+                                fontWeight = FontWeight.Black, letterSpacing = 1.8.sp)
+                            Text(if (apiConnected.value) "Your AI is ready to sail" else "Connect your AI to begin",
+                                color = MapInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(onClick = onOpenSettings) {
+                            Text(if (apiConnected.value) "MANAGE" else "CONNECT",
+                                color = Leather, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
                 }
-                try { voiceInput.launch(intent) } catch (_: Exception) {
-                    Toast.makeText(context, "Voice input is not available on this device.", Toast.LENGTH_LONG).show()
-                }
-            },
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(15.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = TreasureGold, contentColor = SeaNavy)
-        ) {
-            Text("🎙  SPEAK TO YOUR ASSISTANT", fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
-        }
+            }
 
-        Spacer(Modifier.height(28.dp))
-        Text("CAPTAIN'S DECK", color = TreasureGold, fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            DeckCard("◷", "VOYAGE LOG", "Chat history", Modifier.weight(1f), onOpenHistory)
-            DeckCard("⚙", "SHIP CONTROLS", "Settings", Modifier.weight(1f), onOpenSettings)
+            Spacer(Modifier.height(22.dp))
+            Text(
+                if (userName.isNotBlank()) "WELCOME ABOARD, ${userName.uppercase()}!" else "WELCOME ABOARD, CAPTAIN!",
+                color = PaperLight, fontSize = 19.sp, fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center, letterSpacing = 0.5.sp
+            )
+            Text("Your next adventure begins with one question.",
+                color = Color(0xFFD0DCE0), fontSize = 12.sp, textAlign = TextAlign.Center)
+
+            Spacer(Modifier.height(20.dp))
+            // Antique chart panel: layered parchment, compass rings and a central assistant seal.
+            Box(
+                Modifier.fillMaxWidth().height(350.dp)
+                    .background(
+                        Brush.verticalGradient(listOf(Color(0xFFF4E2B9), OldPaper, Color(0xFFD7B77D))),
+                        RoundedCornerShape(25.dp)
+                    )
+                    .border(3.dp, Color(0xFF8B592B), RoundedCornerShape(25.dp))
+                    .padding(13.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.fillMaxSize().border(1.dp, Color(0xFFB88A4E), RoundedCornerShape(17.dp))) {
+                    Text("✧", Modifier.align(Alignment.TopStart).padding(13.dp),
+                        color = Leather, fontSize = 25.sp)
+                    Text("✧", Modifier.align(Alignment.TopEnd).padding(13.dp),
+                        color = Leather, fontSize = 25.sp)
+                    Text("N  •  E  •  W  •  S", Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                        color = Leather.copy(alpha = 0.75f), fontSize = 9.sp,
+                        fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("YOUR PERSONAL AI", color = Leather, fontSize = 10.sp,
+                        fontWeight = FontWeight.Black, letterSpacing = 2.2.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Box(
+                        Modifier.size(205.dp).background(
+                            Brush.radialGradient(listOf(Color(0xFFFFE8A8), Color(0xFFB77A32), Color(0xFF59351D))),
+                            CircleShape
+                        ).border(5.dp, Treasure, CircleShape).padding(8.dp)
+                            .border(2.dp, Color(0xFF3C2518), CircleShape).padding(8.dp)
+                            .background(Brush.verticalGradient(listOf(Color(0xFFB52E26), Color(0xFF641C1B))), CircleShape)
+                            .clickable(onClick = onOpenChat),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("👒", fontSize = 55.sp)
+                            Text("ONE PIECE", color = Color.White, fontSize = 16.sp,
+                                fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                            Text("ASSISTANT", color = Treasure, fontSize = 12.sp,
+                                fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                            Text("TAP TO TALK", color = Color.White, fontSize = 8.sp,
+                                fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(13.dp))
+                    Text("ASK • CREATE • EXPLORE", color = Leather, fontSize = 10.sp,
+                        fontWeight = FontWeight.Black, letterSpacing = 1.7.sp)
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to ONE PIECE ASSISTANT")
+                    }
+                    try { voiceInput.launch(intent) } catch (_: Exception) {
+                        Toast.makeText(context, "Voice input is not available on this device.", Toast.LENGTH_LONG).show()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                shape = RoundedCornerShape(15.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Treasure, contentColor = MapInk)
+            ) {
+                Text("🎙  SPEAK TO YOUR ASSISTANT", fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HomeNavCard("⚙", "SETTINGS", "Ship controls", Modifier.weight(1f), onOpenSettings)
+                HomeNavCard("ⓘ", "ABOUT", "About this voyage", Modifier.weight(1f), onOpenAbout)
+            }
+            Spacer(Modifier.height(17.dp))
+            Text("THE ADVENTURE NEVER ENDS", color = Treasure, fontSize = 10.sp,
+                fontWeight = FontWeight.Black, letterSpacing = 2.sp,
+                modifier = Modifier.padding(bottom = 20.dp))
         }
-        Spacer(Modifier.height(11.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            DeckCard("◎", "CAPTAIN", "Your profile", Modifier.weight(1f), onOpenProfile)
-            DeckCard("ⓘ", "ABOUT SHIP", "App details", Modifier.weight(1f), onOpenAbout)
-        }
-        Spacer(Modifier.height(28.dp))
-        Text("SET SAIL. STAY CURIOUS.", modifier = Modifier.fillMaxWidth().padding(bottom = 22.dp),
-            color = Color(0xFF7294A9), fontSize = 9.sp, fontWeight = FontWeight.Bold,
-            letterSpacing = 2.sp, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun DeckCard(icon: String, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
+private fun HomeNavCard(icon: String, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        modifier = modifier.height(104.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = Color(0xFF10334E),
-        border = BorderStroke(1.dp, Color(0xFF315B75))
+        modifier = modifier.height(91.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFF4A2D1C),
+        border = BorderStroke(2.dp, Color(0xFFC08A43)),
+        shadowElevation = 5.dp
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.Center) {
-            Text(icon, color = TreasureGold, fontSize = 21.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(title, color = FoamWhite, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.7.sp)
-            Text(subtitle, color = Color(0xFFA9C0D1), fontSize = 10.sp)
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(icon, color = Treasure, fontSize = 21.sp)
+            Text(title, color = PaperLight, fontSize = 11.sp, fontWeight = FontWeight.Black,
+                letterSpacing = 1.sp)
+            Text(subtitle, color = Color(0xFFD9BE91), fontSize = 9.sp)
         }
     }
 }
