@@ -248,7 +248,7 @@ fun ProfileSetupScreen(
             colors = ButtonDefaults.buttonColors(containerColor = WelcomeRed)
         ) { Text("SAVE PROFILE & SET SAIL", fontWeight = FontWeight.Black, color = Color.White) }
         Text(
-            "This profile is stored on this device. Google / email account sign-in is not connected yet.",
+            "Your profile and chat history stay on this device. Account sign-in does not sync local data to the cloud.",
             color = Color(0xFFD6E2E7), fontSize = 10.sp, lineHeight = 16.sp,
             textAlign = TextAlign.Center
         )

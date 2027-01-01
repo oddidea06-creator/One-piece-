@@ -25,9 +25,9 @@ The current 3.1 foundation includes:
 
 ## Current implementation status
 
-The current app is still the 3.1 chatbot-first interface. The full ONE PIECE ASSISTANT onboarding, account login, personal profile, and assistant dashboard are the next foundation implementation tasks.
+The `v3.1-foundation` branch now includes the welcome/login flow, Firebase Email/Password registration and sign-in, password reset, guest entry, a locally stored captain profile, and the assistant dashboard alongside the existing chat features. Firebase account login and the Gemini API key remain separate systems. Local profile and chat data are stored on the device and are not cloud-synced.
 
-The confirmed audit and implementation architecture are documented in [STEP 1 Foundation](docs/STEP1_FOUNDATION.md). The staged roadmap is in [Development Roadmap](docs/ROADMAP.md).
+The branch is still under active validation. A passing CI build, permanent-signing verification, and physical-device tests are required before calling this release-ready. The confirmed audit and implementation architecture are documented in [STEP 1 Foundation](docs/STEP1_FOUNDATION.md). The staged roadmap is in [Development Roadmap](docs/ROADMAP.md).
 
 ## Account login and Gemini are separate
 

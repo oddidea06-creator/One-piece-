@@ -4,6 +4,8 @@ import android.util.Patterns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.auth.FirebaseAuthException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,11 +95,26 @@ class AuthViewModel(private val repository: AuthRepository) : ViewModel() {
 
     private fun friendlyMessage(error: Throwable): String {
         val message = error.message.orEmpty()
+        val code = (error as? FirebaseAuthException)?.errorCode.orEmpty()
+
         return when {
             message.contains("Firebase is not configured", ignoreCase = true) ->
                 "Firebase setup is incomplete. Add app/google-services.json and enable Email/Password in Firebase Console."
-            message.contains("network", ignoreCase = true) ->
+            error is FirebaseNetworkException || message.contains("network", ignoreCase = true) ->
                 "Network error. Check your internet connection and try again."
+            code.contains("INVALID_EMAIL") ->
+                "That email address is not valid. Check it and try again."
+            code.contains("EMAIL_ALREADY_IN_USE") ->
+                "An account already exists with this email. Sign in instead."
+            code.contains("WEAK_PASSWORD") ->
+                "Choose a stronger password with at least 8 characters."
+            code.contains("USER_DISABLED") ->
+                "This account has been disabled. Contact the app administrator."
+            code.contains("TOO_MANY_REQUESTS") ->
+                "Too many attempts. Please wait a while before trying again."
+            code.contains("USER_NOT_FOUND") || code.contains("WRONG_PASSWORD") ||
+                code.contains("INVALID_CREDENTIAL") ->
+                "Email or password is incorrect. Check your details and try again."
             else -> "Authentication failed. Check your details and try again."
         }
     }

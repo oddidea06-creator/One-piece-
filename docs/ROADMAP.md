@@ -27,7 +27,8 @@ Working branch: v3.1-foundation
 - Text-to-speech playback for assistant messages.
 - Copy assistant response.
 - Secure API-key storage using Android Keystore-backed storage.
-- Settings routes for API key, history, profile, about, updates and screen saver.
+- Settings routes for API key, history, profile, about, updates, screen saver and Firebase sign-out.
+- Firebase Email/Password registration, sign-in, password reset, restored user session and guest entry.
 - GitHub Actions release build, signature verification and APK/ZIP artifact packaging.
 
 These features must be improved in place, not duplicated.
@@ -107,7 +108,8 @@ Acceptance: CI passes and critical flows are physically tested before release.
 ## Known external requirements / limitations
 
 - The owner must supply a valid Gemini API key. Free-tier availability, quotas, rate limits and model access depend on Google's current account/project rules.
-- Firebase login is not configured in this repository because a valid owner-provided Firebase project configuration is not present. Do not simulate authentication.
+- Firebase Email/Password is configured for the current Android app. Google Sign-In is not wired into the app and remains disabled until it is deliberately implemented and configured.
+- Firebase authentication uses the owner-provided Android configuration in `app/google-services.json`; Email/Password must remain enabled in the Firebase console. Do not commit service-account credentials or private signing material.
 - Calendar, email, messaging, browser automation and third-party integrations require the relevant account connection, app/API permissions and user approval.
 - Full-duplex low-latency speech, background wake word, offline AI, unrestricted phone control and unlimited free usage are not currently implemented and must not be advertised as available.
 

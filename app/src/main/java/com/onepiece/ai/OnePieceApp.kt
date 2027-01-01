@@ -26,8 +26,11 @@ fun OnePieceApp() {
     var profile by remember(context) { mutableStateOf(AssistantProfileStorage.load(context)) }
     var currentScreen by rememberSaveable {
         mutableStateOf(
-            if (AssistantProfileStorage.isSetupComplete(context)) AppScreen.HOME.name
-            else AppScreen.WELCOME.name
+            if (authState.isAuthenticated && AssistantProfileStorage.isSetupComplete(context)) {
+                AppScreen.HOME.name
+            } else {
+                AppScreen.WELCOME.name
+            }
         )
     }
 
