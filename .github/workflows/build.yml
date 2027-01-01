@@ -2,16 +2,23 @@ name: Build and Release ONE PIECE AI APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
+      - v3.1-foundation
 
 permissions:
   contents: write
 
+env:
+  EXPECTED_FINGERPRINT: "6220AB18041DC750634DD6764EACA13C1236C959B3ED2C8F9E8023DAF21B9C30"
+
 jobs:
   build:
-    name: Build Android APK
+    name: Build signed Android release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -30,77 +37,140 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.14.4'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug
+      - name: Compile Debug build (source validation)
+        run: gradle --no-daemon assembleDebug
 
-      - name: Verify APK
+      - name: Restore and verify permanent signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
         run: |
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing required GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+
+          umask 077
+          KS="app/onepiece-release.jks"
+
+          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KS" 2>/dev/null; then
+            echo "::error::KEYSTORE_BASE64 is not valid Base64. Paste the complete contents of the .base64.txt file, not its filename or path."
+            exit 1
+          fi
+
+          if [[ ! -s "$KS" ]] || [[ "$(stat -c %s "$KS")" -lt 1000 ]]; then
+            echo "::error::Decoded keystore is empty or unexpectedly small. Check that the complete Base64 text was saved."
+            exit 1
+          fi
+          chmod 600 "$KS"
+
+          if ! keytool -list -v -keystore "$KS" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" > "$RUNNER_TEMP/keystore-check.log" 2>&1; then
+            echo "::error::Cannot open the decoded keystore. Check the keystore contents, KEYSTORE_PASSWORD and KEY_ALIAS."
+            exit 1
+          fi
+
+          ACTUAL="$(sed -n 's/.*SHA256: //p' "$RUNNER_TEMP/keystore-check.log" | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [[ ! "$ACTUAL" =~ ^[0-9A-F]{64}$ ]]; then
+            echo "::error::Could not extract a SHA256 certificate fingerprint from the keytool output."
+            exit 1
+          fi
+
+          # Certificate fingerprints, keystore size and certificate dates are public metadata.
+          echo "Expected SHA256: $EXPECTED_FINGERPRINT"
+          echo "Actual SHA256:   $ACTUAL"
+          echo "Decoded keystore size: $(stat -c %s "$KS") bytes"
+          grep -m1 'Valid from' "$RUNNER_TEMP/keystore-check.log" || true
+
+          if [[ "$ACTUAL" != "$EXPECTED_FINGERPRINT" ]]; then
+            echo "::error::Keystore certificate fingerprint does not match the expected permanent app signing key."
+            exit 1
+          fi
+
+          if ! keytool -certreq -keystore "$KS" -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD -alias "$KEY_ALIAS" -file "$RUNNER_TEMP/check.csr" >/dev/null 2>&1; then
+            echo "::error::KEY_PASSWORD cannot unlock the private key for the configured alias."
+            exit 1
+          fi
+
+          echo "Permanent keystore restored, private key unlocked, and certificate fingerprint matched."
+
+      - name: Build signed Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease
+
+      - name: Verify signed APK certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          BUILD_TOOLS="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          APKSIGNER="$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner"
+          CERTS="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          ACTUAL="$(printf '%s\n' "$CERTS" | grep -iE 'certificate SHA-256 digest:' | awk '{print toupper($NF)}' | sort -u)"
+          if [[ "$ACTUAL" != "$EXPECTED_FINGERPRINT" ]]; then
+            echo "::error::The generated APK is not signed with the expected permanent app signing certificate."
+            exit 1
+          fi
+          echo "APK signature verified against the permanent app certificate."
+          ls -lh "$APK"
+
+      - name: Remove restored keystore
+        if: always()
+        run: rm -f app/onepiece-release.jks
 
       - name: Create ZIP Package
         run: |
           mkdir -p release-package
-          cp app/build/outputs/apk/debug/app-debug.apk release-package/ONE-PIECE-AI-3.0.apk
+          cp app/build/outputs/apk/release/app-release.apk release-package/ONE-PIECE-AI-3.1.apk
           cat > release-package/INSTALL.txt <<'EOF'
-          ONE PIECE AI 3.0
+          ONE PIECE AI 3.1
 
-          ZIP CONTENTS
-          1. ONE-PIECE-AI-3.0.apk - Android application installer.
-          2. INSTALL.txt - Installation and setup instructions.
+          This is the permanently signed release APK.
+          Install it over an existing installation only if that installation
+          was signed with the same permanent release key.
 
-          INSTALLATION
-          1. Extract this ZIP file on your Android phone.
-          2. Tap ONE-PIECE-AI-3.0.apk.
-          3. If Android asks, allow your file manager or browser to install apps.
-          4. Complete installation and open ONE PIECE AI.
-          5. Enter your own Google Gemini API key in the app to use AI chat.
+          Android may ask you to confirm installation. This is normal.
 
-          FEATURES
-          - Streaming Gemini replies.
-          - Quick, Smart and Deep reasoning modes.
-          - Optional Google Search with source links.
-          - Updated chat interface and navigation drawer.
-          - Local chat history, voice input, copy and text-to-speech.
-
-          SECURITY
-          - Your Gemini API key is stored encrypted on your device.
-          - Never share your API key or upload it to GitHub.
-          - This package contains the APK installer, not editable source code.
+          If upgrading from an older debug-signed build, Android may reject
+          the update because its signing certificate is different. Back up
+          any important local data before considering a one-time reinstall.
           EOF
           cd release-package
-          zip -9 ../ONE-PIECE-AI-3.0.zip ONE-PIECE-AI-3.0.apk INSTALL.txt
+          zip -9 ../ONE-PIECE-AI-3.1.zip ONE-PIECE-AI-3.1.apk INSTALL.txt
 
       - name: Upload APK and ZIP Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-PIECE-AI-3.0-PACKAGE
+          name: ONE-PIECE-AI-3.1-RELEASE
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            ONE-PIECE-AI-3.0.zip
+            app/build/outputs/apk/release/app-release.apk
+            ONE-PIECE-AI-3.1.zip
           retention-days: 30
 
-      - name: Remove obsolete 2.0 ZIP asset
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete-asset latest ONE-PIECE-AI-2.0.zip --yes || true
-
       - name: Publish GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: ONE PIECE AI 3.0
+          name: ONE PIECE AI 3.1
           body: |
-            ONE PIECE AI Version 3.0
+            ONE PIECE AI Version 3.1
 
-            Downloads:
-            - app-debug.apk: Direct Android installer.
-            - ONE-PIECE-AI-3.0.zip: ZIP package containing the APK and installation instructions.
+            Permanently signed release APK for future in-app updates.
+            Android installation confirmation is still required.
           files: |
-            app/build/outputs/apk/debug/app-debug.apk
-            ONE-PIECE-AI-3.0.zip
+            app/build/outputs/apk/release/app-release.apk
+            ONE-PIECE-AI-3.1.zip
           overwrite_files: true
           make_latest: true

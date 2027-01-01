@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -73,11 +74,15 @@ fun ChatScreen(
         }
     }
 
-    suspend fun persistChat(chatMessages: List<ChatMessage>) {
+    suspend fun persistChat(
+        chatMessages: List<ChatMessage>,
+        targetSessionId: String,
+        targetSessionTitle: String
+    ) {
         if (chatMessages.isEmpty()) return
         val session = ChatSession(
-            id = sessionId,
-            title = sessionTitle,
+            id = targetSessionId,
+            title = targetSessionTitle,
             messages = chatMessages,
             updatedAt = System.currentTimeMillis()
         )
@@ -104,6 +109,8 @@ fun ChatScreen(
         }
 
         if (messages.isEmpty()) sessionTitle = prompt.take(48)
+        val requestSessionId = sessionId
+        val requestSessionTitle = sessionTitle
         val requestHistory = messages + ChatMessage(text = prompt, isUser = true)
         messages = requestHistory
         inputText = ""
@@ -112,49 +119,65 @@ fun ChatScreen(
         isGenerating = true
 
         generationJob = scope.launch {
+            val responseBuffer = StringBuilder()
             try {
-                persistChat(requestHistory)
+                persistChat(requestHistory, requestSessionId, requestSessionTitle)
                 GeminiApi.streamReply(
                     apiKey = apiKey,
                     history = requestHistory,
                     thinkingLevel = thinkingLevel,
                     useGoogleSearch = useGoogleSearch,
-                    onDelta = { delta -> streamingText += delta }
+                    onDelta = { delta ->
+                        responseBuffer.append(delta)
+                        if (sessionId == requestSessionId) {
+                            streamingText = responseBuffer.toString()
+                        }
+                    }
                 )
-                val finalMessages = requestHistory + ChatMessage(
-                    text = streamingText.trim(),
-                    isUser = false
-                )
-                messages = finalMessages
-                streamingText = ""
-                persistChat(finalMessages)
-            } catch (cancelled: CancellationException) {
-                if (streamingText.isNotBlank()) {
-                    val partial = requestHistory + ChatMessage(
-                        text = streamingText.trim(),
-                        isUser = false
-                    )
-                    messages = partial
+                val finalText = responseBuffer.toString().trim()
+                val finalMessages = requestHistory + ChatMessage(text = finalText, isUser = false)
+                if (sessionId == requestSessionId) {
+                    messages = finalMessages
                     streamingText = ""
-                    runCatching { persistChat(partial) }
+                }
+                persistChat(finalMessages, requestSessionId, requestSessionTitle)
+            } catch (cancelled: CancellationException) {
+                val partialText = responseBuffer.toString().trim()
+                if (partialText.isNotBlank()) {
+                    val partial = requestHistory + ChatMessage(text = partialText, isUser = false)
+                    if (sessionId == requestSessionId) {
+                        messages = partial
+                        streamingText = ""
+                    }
+                    withContext(NonCancellable) {
+                        runCatching {
+                            persistChat(partial, requestSessionId, requestSessionTitle)
+                        }
+                    }
                 }
                 throw cancelled
             } catch (e: Exception) {
-                errorMessage = e.message ?: "Something went wrong. Please try again."
-                if (streamingText.isNotBlank()) {
-                    val partial = requestHistory + ChatMessage(
-                        text = streamingText.trim(),
-                        isUser = false
-                    )
-                    messages = partial
+                val partialText = responseBuffer.toString().trim()
+                if (sessionId == requestSessionId) {
+                    errorMessage = e.message ?: "Something went wrong. Please try again."
+                    if (partialText.isNotBlank()) {
+                        messages = requestHistory + ChatMessage(text = partialText, isUser = false)
+                    } else {
+                        messages = requestHistory
+                    }
                     streamingText = ""
-                    runCatching { persistChat(partial) }
-                } else {
-                    messages = requestHistory
+                }
+                if (partialText.isNotBlank()) {
+                    val partial = requestHistory + ChatMessage(text = partialText, isUser = false)
+                    runCatching {
+                        persistChat(partial, requestSessionId, requestSessionTitle)
+                    }
                 }
             } finally {
-                isGenerating = false
-                generationJob = null
+                if (sessionId == requestSessionId) {
+                    isGenerating = false
+                    generationJob = null
+                }
             }
         }
     }
@@ -177,7 +200,7 @@ fun ChatScreen(
             ) {
                 Spacer(Modifier.height(22.dp))
                 Text(
-                    "ONE PIECE AI",
+                    "ONE PIECE ASSISTANT",
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
                     color = colors.primary,
                     fontSize = 21.sp,
@@ -248,7 +271,7 @@ fun ChatScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "ONE PIECE AI",
+                        "ONE PIECE ASSISTANT",
                         fontSize = 16.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
                         color = colors.onSurface
@@ -383,7 +406,7 @@ fun ChatScreen(
                             onValueChange = { inputText = it },
                             modifier = Modifier.weight(1f),
                             enabled = !isGenerating,
-                            placeholder = { Text("Message ONE PIECE AI…") },
+                            placeholder = { Text("Message ONE PIECE ASSISTANT…") },
                             shape = RoundedCornerShape(24.dp),
                             maxLines = 5,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

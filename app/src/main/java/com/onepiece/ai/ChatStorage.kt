@@ -67,6 +67,48 @@ object ChatStorage {
         }
     }
 
+
+    fun renameChat(context: Context, chatId: String, newTitle: String) {
+        synchronized(this) {
+            val cleanTitle = newTitle.trim()
+            require(cleanTitle.isNotBlank()) { "Chat name cannot be empty." }
+            val chats = getChats(context).toMutableList()
+            val index = chats.indexOfFirst { it.id == chatId }
+            require(index >= 0) { "Chat not found." }
+            chats[index] = chats[index].copy(title = cleanTitle, updatedAt = System.currentTimeMillis())
+            saveAllChats(context, chats)
+        }
+    }
+
+    fun exportChats(context: Context): String {
+        synchronized(this) {
+            val jsonArray = JSONArray()
+            getChats(context).forEach { session ->
+                val messagesArray = JSONArray()
+                session.messages.forEach { message ->
+                    messagesArray.put(JSONObject().put("text", message.text).put("isUser", message.isUser).put("timestamp", message.timestamp))
+                }
+                jsonArray.put(JSONObject().put("id", session.id).put("title", session.title)
+                    .put("updatedAt", session.updatedAt).put("messages", messagesArray))
+            }
+            return jsonArray.toString(2)
+        }
+    }
+
+    fun importChats(context: Context, json: String) {
+        synchronized(this) {
+            val root = JSONArray(json)
+            val imported = parseChats(root.toString())
+            require(imported.isNotEmpty() || root.length() == 0) { "Backup contains no valid conversations." }
+            val merged = getChats(context).associateBy { it.id }.toMutableMap()
+            imported.forEach { incoming ->
+                val existing = merged[incoming.id]
+                if (existing == null || incoming.updatedAt >= existing.updatedAt) merged[incoming.id] = incoming
+            }
+            saveAllChats(context, merged.values.toList())
+        }
+    }
+
     fun deleteChat(
         context: Context,
         chatId: String

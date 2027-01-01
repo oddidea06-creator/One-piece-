@@ -1,17 +1,16 @@
 package com.onepiece.ai
 
+import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
-import android.app.AlertDialog
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,12 +18,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 
 object UpdateManager {
 
     private const val UPDATE_URL =
         "https://raw.githubusercontent.com/oddidea06-creator/One-piece-/main/update.json"
+
+    private val OFFICIAL_APK_PATH =
+        Regex("^/oddidea06-creator/One-piece-/releases/download/[^/]+/app-release\\.apk$")
 
     fun checkForUpdates(context: Context) {
         Toast.makeText(context, "Checking for updates...", Toast.LENGTH_SHORT).show()
@@ -37,6 +40,7 @@ object UpdateManager {
                     connection.requestMethod = "GET"
                     connection.connectTimeout = 15000
                     connection.readTimeout = 15000
+                    connection.instanceFollowRedirects = false
                     connection.setRequestProperty("Accept", "application/json")
                     val responseCode = connection.responseCode
                     if (responseCode !in 200..299) {
@@ -56,8 +60,19 @@ object UpdateManager {
                 if (latestVersionCode <= 0 || latestVersionName.isBlank()) {
                     throw Exception("Invalid update information.")
                 }
-                if (!apkUrl.startsWith("https://")) {
-                    throw Exception("Invalid APK download URL.")
+
+                val parsedApkUri = try {
+                    URI(apkUrl)
+                } catch (_: Exception) {
+                    throw Exception("Invalid APK download address.")
+                }
+                if (parsedApkUri.scheme != "https" ||
+                    parsedApkUri.rawAuthority != "github.com" ||
+                    parsedApkUri.rawQuery != null ||
+                    parsedApkUri.rawFragment != null ||
+                    !OFFICIAL_APK_PATH.matches(parsedApkUri.path ?: "")
+                ) {
+                    throw Exception("APK must be the official ONE PIECE AI release APK.")
                 }
 
                 withContext(Dispatchers.Main) {
@@ -116,6 +131,8 @@ object UpdateManager {
             return
         }
 
+        var receiver: BroadcastReceiver? = null
+        var receiverRegistered = false
         try {
             val downloadManager =
                 context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -127,15 +144,15 @@ object UpdateManager {
                     DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
                 )
                 .setAllowedOverMetered(true)
-                .setAllowedOverRoaming(true)
+                .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(
                     context,
                     Environment.DIRECTORY_DOWNLOADS,
                     "one-piece-ai-update.apk"
                 )
 
-            val downloadId = downloadManager.enqueue(request)
-            val receiver = object : BroadcastReceiver() {
+            var downloadId = -1L
+            receiver = object : BroadcastReceiver() {
                 override fun onReceive(receiverContext: Context?, intent: Intent?) {
                     if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE ||
                         intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != downloadId
@@ -147,11 +164,13 @@ object UpdateManager {
                             if (!cursor.moveToFirst()) {
                                 throw Exception("Download record not found.")
                             }
-                            val statusIndex = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                            val statusIndex =
+                                cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
                             val status = cursor.getInt(statusIndex)
                             if (status != DownloadManager.STATUS_SUCCESSFUL) {
-                                val reasonIndex = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
-                                val reason = if (reasonIndex >= 0) cursor.getInt(reasonIndex) else -1
+                                val reasonIndex =
+                                    cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)
+                                val reason = cursor.getInt(reasonIndex)
                                 throw Exception("Download failed (code $reason).")
                             }
                         }
@@ -171,9 +190,12 @@ object UpdateManager {
                             Toast.LENGTH_LONG
                         ).show()
                     } finally {
-                        try {
-                            context.unregisterReceiver(this)
-                        } catch (_: Exception) {
+                        if (receiverRegistered) {
+                            try {
+                                context.unregisterReceiver(this)
+                            } catch (_: Exception) {
+                            }
+                            receiverRegistered = false
                         }
                     }
                 }
@@ -185,12 +207,20 @@ object UpdateManager {
                 IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
                 ContextCompat.RECEIVER_NOT_EXPORTED
             )
+            receiverRegistered = true
+            downloadId = downloadManager.enqueue(request)
             Toast.makeText(
                 context,
                 "Download started. Check the notification for progress.",
                 Toast.LENGTH_LONG
             ).show()
         } catch (e: Exception) {
+            if (receiverRegistered && receiver != null) {
+                try {
+                    context.unregisterReceiver(receiver)
+                } catch (_: Exception) {
+                }
+            }
             Toast.makeText(
                 context,
                 "Could not download update: ${e.message}",

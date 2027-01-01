@@ -5,20 +5,35 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+object OnePiecePalette {
+    val Navy = Color(0xFF061629)
+    val Ocean = Color(0xFF0B2D4A)
+    val OceanLight = Color(0xFF174D70)
+    val Red = Color(0xFFE4473F)
+    val Gold = Color(0xFFFFC857)
+    val Foam = Color(0xFFF4F7FA)
+    val Muted = Color(0xFFA9C0D1)
+    val Panel = Color(0xFF10334E)
+}
+
 private val OnePieceColors = darkColorScheme(
-    primary = Color(0xFF8B5CF6),
-    onPrimary = Color.White,
-    secondary = Color(0xFFB794F6),
-    onSecondary = Color(0xFF1A1028),
-    tertiary = Color(0xFFFFD166),
-    background = Color(0xFF000000),
-    onBackground = Color(0xFFF5F5F5),
-    surface = Color(0xFF101014),
-    onSurface = Color(0xFFF5F5F5),
-    surfaceVariant = Color(0xFF1A1A22),
-    onSurfaceVariant = Color(0xFFB7B7C2),
-    outline = Color(0xFF393943),
-    error = Color(0xFFFF6B78),
+    primary = OnePiecePalette.Gold,
+    onPrimary = OnePiecePalette.Navy,
+    secondary = OnePiecePalette.Red,
+    onSecondary = Color.White,
+    tertiary = Color(0xFF4CB4D8),
+    background = OnePiecePalette.Navy,
+    onBackground = OnePiecePalette.Foam,
+    surface = Color(0xFF0B243B),
+    onSurface = OnePiecePalette.Foam,
+    surfaceVariant = Color(0xFF123B58),
+    onSurfaceVariant = OnePiecePalette.Muted,
+    primaryContainer = Color(0xFF77521A),
+    onPrimaryContainer = Color(0xFFFFE5A3),
+    secondaryContainer = Color(0xFF612B32),
+    onSecondaryContainer = Color(0xFFFFD9D8),
+    outline = Color(0xFF315B75),
+    error = Color(0xFFFF7770),
     onError = Color.White
 )
 
@@ -27,8 +42,5 @@ fun OnePieceTheme(
     darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = OnePieceColors,
-        content = content
-    )
+    MaterialTheme(colorScheme = OnePieceColors, content = content)
 }

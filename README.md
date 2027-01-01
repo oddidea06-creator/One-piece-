@@ -1,70 +1,65 @@
-# ONE PIECE AI
+# ONE PIECE ASSISTANT
 
-An Android AI chat application powered by Google's Gemini API.
+A native Android personal AI assistant and future permission-based agent. Google Gemini is the first AI brain; the app's identity, profile, navigation, tools, and user permissions remain part of ONE PIECE ASSISTANT.
 
-## About
+## Product direction
 
-ONE PIECE AI is an independent Android application that provides an AI chat experience using a Gemini API key supplied by the user.
+- Product name: **ONE PIECE ASSISTANT** (permanent).
+- Complete personal assistant, not a chatbot-only app.
+- Premium, modern, dark-first Android interface.
+- Gemini as the first AI brain, with room for additional providers later.
+- Build in small, tested phases and preserve working features.
 
-## Features
+## Existing foundation
 
-- AI chat powered by the configured Gemini model
-- Encrypted API key storage using Android Keystore
-- Local chat history and multiple chat sessions
-- Chat history management
-- Copy and listen to AI responses
-- Voice input in the chat composer
-- App settings and update checking through GitHub
-- Jetpack Compose interface with a minimalist dark design
+The current 3.1 foundation includes:
+
+- Streaming Gemini chat.
+- Quick, Smart, and Deep reasoning modes.
+- Optional Google Search grounding with source links.
+- Gemini API key encrypted with Android Keystore.
+- Local chat history, multiple sessions, and JSON backup/restore.
+- Voice input, copy, and text-to-speech playback.
+- Settings and manual update checking through official GitHub Releases.
+- Signed release build workflow with certificate verification.
+
+## Current implementation status
+
+The `v3.1-foundation` branch now includes the welcome/login flow, Firebase Email/Password registration and sign-in, password reset, guest entry, a locally stored captain profile, and the assistant dashboard alongside the existing chat features. Firebase account login and the Gemini API key remain separate systems. Local profile and chat data are stored on the device and are not cloud-synced.
+
+The branch is still under active validation. A passing CI build, permanent-signing verification, and physical-device tests are required before calling this release-ready. The confirmed audit and implementation architecture are documented in [STEP 1 Foundation](docs/STEP1_FOUNDATION.md). The staged roadmap is in [Development Roadmap](docs/ROADMAP.md).
+
+## Account login and Gemini are separate
+
+The planned app account supports real Email/Password and Google Sign-In through Firebase Authentication. This requires an owner-controlled Firebase project, Android app registration for package `com.onepiece.ai`, registered signing fingerprints, and the Firebase configuration file.
+
+Gemini Brain connection remains separate and uses a Gemini API key protected by Android Keystore. Signing into ONE PIECE ASSISTANT does not automatically provide Gemini API access.
+
+Never enter or commit API keys, passwords, Firebase service-account credentials, or signing secrets in this public repository.
 
 ## Technology
 
 - Kotlin and Android SDK
 - Jetpack Compose and Material 3
-- Google Gemini API
+- Google Gemini API over HTTPS
 - Android Keystore
 - Gradle and GitHub Actions
 
-## Requirements
+## Build and release
 
-- Android 6.0 or later
-- Internet connection
-- Your own Google Gemini API key
+The CI workflow restores the permanent release keystore from protected GitHub Actions secrets, builds the signed release APK, verifies its signature, and packages release assets.
 
-## Getting Started
+Do not commit the keystore or signing passwords. Debug builds and permanent-signed release builds have different signing identities. Do not uninstall an installed app or publish a release until data migration and signing continuity have been tested.
 
-1. Download the latest APK from the [GitHub Releases page](https://github.com/oddidea06-creator/One-piece-/releases/tag/latest).
-2. Install the APK. If Android asks, allow installation from the app used to open the APK.
-3. Open ONE PIECE AI and enter your Gemini API key when prompted.
-4. Start chatting.
+## Repository
 
-Create or manage a Gemini API key at:
-
-https://aistudio.google.com/apikey
-
-Keep your API key private. Do not post it in this public repository.
-
-## Build
-
-The GitHub Actions workflow builds the debug APK with:
-
-```bash
-gradle assembleDebug
-```
-
-APK output:
-
-`app/build/outputs/apk/debug/app-debug.apk`
-
-The workflow also packages the APK into a ZIP and publishes both files to the GitHub Release named `latest`.
-
-## Version
-
-- Version name: 2.0
-- Version code: 11
+- Package ID: `com.onepiece.ai` (preserve).
+- Current baseline version: 3.1 / versionCode 13.
+- Development branch: `v3.1-foundation`.
+- Default branch: `main`.
 
 ## Disclaimer
 
-ONE PIECE AI is an independent project and is not officially affiliated with Google or the creators of One Piece.
+ONE PIECE ASSISTANT is an independent project and is not officially affiliated with Google or the creators of One Piece.
 
 Gemini API usage is subject to Google's terms and policies.

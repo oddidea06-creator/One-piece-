@@ -58,7 +58,7 @@ fun GeminiKeyScreen(
             Spacer(modifier = Modifier.width(8.dp))
 
             Text(
-                text = "API Connection",
+                text = "Gemini Brain",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = colors.onBackground
@@ -84,7 +84,7 @@ fun GeminiKeyScreen(
         Spacer(modifier = Modifier.height(22.dp))
 
         Text(
-            text = "Connect Gemini AI",
+            text = "Connect Your AI Brain",
             fontSize = 25.sp,
             fontWeight = FontWeight.ExtraBold,
             color = colors.onBackground
@@ -93,7 +93,7 @@ fun GeminiKeyScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         Text(
-            text = "Connect your Gemini API Key to start using ONE PIECE AI.",
+            text = "Connect Gemini to power ONE PIECE ASSISTANT. Your key stays encrypted on this device.",
             fontSize = 14.sp,
             lineHeight = 22.sp,
             color = colors.onSurfaceVariant
@@ -164,7 +164,7 @@ fun GeminiKeyScreen(
             shape = RoundedCornerShape(15.dp)
         ) {
             Text(
-                text = "Connect Gemini",
+                text = "Connect Brain",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )

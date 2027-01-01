@@ -1,14 +1,20 @@
-
 package com.onepiece.ai
 
+import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -17,294 +23,155 @@ fun SettingsScreen(
     apiKey: String,
     onBack: () -> Unit,
     onChangeApiKey: () -> Unit,
-    onCheckUpdates: () -> Unit
+    onCheckUpdates: () -> Unit,
+    onOpenScreenSaver: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
+    val prefs = remember(context) {
+        context.getSharedPreferences("one_piece_settings", Context.MODE_PRIVATE)
+    }
+    var screenSaverEnabled by remember {
+        mutableStateOf(prefs.getBoolean("screen_saver_enabled", true))
+    }
 
-    val colors = MaterialTheme.colorScheme
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-    ) {
-
-        // =================================
-        // HEADER
-        // =================================
-
+    Column(Modifier.fillMaxSize().background(OnePiecePalette.Navy)
+        .windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surface)
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().background(OnePiecePalette.Ocean).padding(horizontal = 12.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-
-            TextButton(onClick = onBack) {
-                Text("‹ Back")
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Text(
-                text = "Settings",
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.onSurface
-            )
+            TextButton(onClick = onBack) { Text("‹ BACK", color = OnePiecePalette.Gold) }
+            Text("SHIP CONTROLS", color = OnePiecePalette.Foam, fontSize = 18.sp,
+                fontWeight = FontWeight.Black, letterSpacing = 1.sp)
         }
-
-        HorizontalDivider()
-
-        // =================================
-        // SETTINGS CONTENT
-        // =================================
-
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp)
         ) {
-
-            // =================================
-            // AI CONNECTION
-            // =================================
-
-            SettingsSectionTitle(
-                title = "AI Connection"
-            )
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = colors.surface
-                )
-            ) {
-
-                Column(
-                    modifier = Modifier.padding(17.dp)
-                ) {
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-
-                        Column(
-                            modifier = Modifier.weight(1f)
-                        ) {
-
-                            Text(
-                                text = "Gemini API",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.onSurface
-                            )
-
-                            Spacer(
-                                modifier = Modifier.height(5.dp)
-                            )
-
-                            Text(
-                                text = if (apiKey.isNotBlank()) {
-                                    "API Key saved"
-                                } else {
-                                    "API Key not connected"
-                                },
-                                fontSize = 13.sp,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (apiKey.isNotBlank()) {
-                                colors.primaryContainer
-                            } else {
-                                colors.errorContainer
-                            }
-                        ) {
-
-                            Text(
-                                text = if (apiKey.isNotBlank()) {
-                                    "Saved"
-                                } else {
-                                    "Missing"
-                                },
-                                modifier = Modifier.padding(
-                                    horizontal = 12.dp,
-                                    vertical = 7.dp
-                                ),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (apiKey.isNotBlank()) {
-                                    colors.onPrimaryContainer
-                                } else {
-                                    colors.onErrorContainer
-                                }
-                            )
-                        }
+            SettingsHeading("AI CORE")
+            SettingsPanel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Gemini Brain", color = OnePiecePalette.Foam, fontWeight = FontWeight.Bold)
+                        Text(if (apiKey.isNotBlank()) "API key saved securely on this device. Connection is checked when you send a prompt." else "Connect an API key to activate AI replies",
+                            color = OnePiecePalette.Muted, fontSize = 12.sp)
                     }
-
-                    Spacer(
-                        modifier = Modifier.height(15.dp)
-                    )
-
-                    OutlinedButton(
-                        onClick = onChangeApiKey,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-
-                        Text(
-                            text = if (apiKey.isNotBlank()) {
-                                "Change API Key"
-                            } else {
-                                "Connect API Key"
-                            }
-                        )
-                    }
+                    Text(if (apiKey.isNotBlank()) "KEY SAVED" else "NOT SET",
+                        color = OnePiecePalette.Gold,
+                        fontSize = 10.sp, fontWeight = FontWeight.Black)
+                }
+                Spacer(Modifier.height(13.dp))
+                Button(onClick = onChangeApiKey, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = OnePiecePalette.Red),
+                    shape = RoundedCornerShape(12.dp)) {
+                    Text(if (apiKey.isNotBlank()) "CHANGE API KEY" else "CONNECT GEMINI", fontWeight = FontWeight.Bold)
                 }
             }
 
-            // =================================
-            // APP UPDATES
-            // =================================
-
-            SettingsSectionTitle(
-                title = "Application"
-            )
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = colors.surface
-                )
-            ) {
-
-                Column(
-                    modifier = Modifier.padding(17.dp)
-                ) {
-
-                    Text(
-                        text = "App Updates",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.onSurface
-                    )
-
-                    Spacer(
-                        modifier = Modifier.height(5.dp)
-                    )
-
-                    Text(
-                        text = "Check whether a newer version of ONE PIECE AI is available.",
-                        fontSize = 13.sp,
-                        lineHeight = 20.sp,
-                        color = colors.onSurfaceVariant
-                    )
-
-                    Spacer(
-                        modifier = Modifier.height(14.dp)
-                    )
-
-                    Button(
-                        onClick = onCheckUpdates,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-
-                        Text(
-                            text = "Check for Updates",
-                            fontWeight = FontWeight.Bold
-                        )
+            SettingsHeading("DISPLAY & AMBIENCE")
+            SettingsPanel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Ocean screen saver", color = OnePiecePalette.Foam, fontWeight = FontWeight.Bold)
+                        Text("Enable the One Piece-inspired idle screen", color = OnePiecePalette.Muted, fontSize = 12.sp)
                     }
+                    Switch(checked = screenSaverEnabled, onCheckedChange = {
+                        screenSaverEnabled = it
+                        prefs.edit().putBoolean("screen_saver_enabled", it).apply()
+                    })
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = onOpenScreenSaver, modifier = Modifier.fillMaxWidth(),
+                    enabled = screenSaverEnabled, shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OnePiecePalette.Gold)) {
+                    Text("PREVIEW SCREEN SAVER")
                 }
             }
 
-            // =================================
-            // ABOUT APP
-            // =================================
-
-            SettingsSectionTitle(
-                title = "About"
-            )
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = colors.surfaceVariant
-                )
-            ) {
-
-                Column(
-                    modifier = Modifier.padding(17.dp)
-                ) {
-
-                    Text(
-                        text = "ONE PIECE AI",
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colors.primary
-                    )
-
-                    Spacer(
-                        modifier = Modifier.height(7.dp)
-                    )
-
-                    Text(
-                        text = "Your Personal AI Assistant",
-                        fontSize = 13.sp,
-                        color = colors.onSurfaceVariant
-                    )
-
-                    Spacer(
-                        modifier = Modifier.height(12.dp)
-                    )
-
-                    HorizontalDivider()
-
-                    Spacer(
-                        modifier = Modifier.height(12.dp)
-                    )
-
-                    Text(
-                        text = "Android Application",
-                        fontSize = 12.sp,
-                        color = colors.onSurfaceVariant
-                    )
+            SettingsHeading("APPLICATION")
+            SettingsPanel {
+                Text("App updates", color = OnePiecePalette.Foam, fontWeight = FontWeight.Bold)
+                Text("Check for a newer ONE PIECE ASSISTANT build.",
+                    color = OnePiecePalette.Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = onCheckUpdates, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = OnePiecePalette.Gold,
+                        contentColor = OnePiecePalette.Navy), shape = RoundedCornerShape(12.dp)) {
+                    Text("CHECK FOR UPDATES", fontWeight = FontWeight.Black)
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            SettingsHeading("YOUR APP")
+            SettingsPanel {
+                Text("Conversation history", color = OnePiecePalette.Foam, fontWeight = FontWeight.Bold)
+                Text("Open and continue your saved conversations.", color = OnePiecePalette.Muted, fontSize = 12.sp)
+                OutlinedButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OnePiecePalette.Gold)) {
+                    Text("OPEN CHAT HISTORY")
+                }
+                HorizontalDivider(color = Color(0xFF315B75))
+                Text("Captain profile", color = OnePiecePalette.Foam, fontWeight = FontWeight.Bold)
+                OutlinedButton(onClick = onOpenProfile, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OnePiecePalette.Gold)) {
+                    Text("EDIT PROFILE")
+                }
+                HorizontalDivider(color = Color(0xFF315B75))
+                Text("About this app", color = OnePiecePalette.Foam, fontWeight = FontWeight.Bold)
+                OutlinedButton(onClick = onOpenAbout, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OnePiecePalette.Gold)) {
+                    Text("ABOUT ONE PIECE ASSISTANT")
+                }
+            }
 
-            Text(
-                text = "ONE PIECE AI",
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                fontSize = 11.sp,
-                color = colors.onSurfaceVariant
-            )
+            SettingsHeading("ACCOUNT")
+            SettingsPanel {
+                Text("Account security", color = OnePiecePalette.Foam, fontWeight = FontWeight.Bold)
+                Text("Sign out of your Firebase account on this device.",
+                    color = OnePiecePalette.Muted, fontSize = 12.sp)
+                OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OnePiecePalette.Gold)) {
+                    Text("SIGN OUT")
+                }
+            }
+
+            SettingsHeading("ABOUT THE SHIP")
+            SettingsPanel {
+                Text("ONE PIECE ASSISTANT", color = OnePiecePalette.Gold,
+                    fontSize = 18.sp, fontWeight = FontWeight.Black)
+                Text("Your personal AI companion for the voyage ahead.",
+                    color = OnePiecePalette.Muted, fontSize = 12.sp)
+                Text("Android application • Version 3.1",
+                    color = OnePiecePalette.Muted, fontSize = 10.sp)
+            }
+            Text("SAIL BEYOND THE ORDINARY", modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center, color = Color(0xFF66869B),
+                fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         }
     }
 }
 
-// =====================================
-// REUSABLE SECTION TITLE
-// =====================================
+@Composable
+private fun SettingsHeading(title: String) {
+    Text(title, color = OnePiecePalette.Gold, fontSize = 10.sp,
+        fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+}
 
 @Composable
-private fun SettingsSectionTitle(
-    title: String
-) {
-
-    Text(
-        text = title,
-        fontSize = 17.sp,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onBackground
-    )
+private fun SettingsPanel(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = OnePiecePalette.Panel,
+        border = BorderStroke(1.dp, Color(0xFF315B75))
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp), content = content)
+    }
 }
