@@ -95,11 +95,7 @@ fun OnePieceApp() {
                 currentScreen = AppScreen.CHAT.name
             },
             userName = profile.callName,
-            onOpenProfile = { currentScreen = AppScreen.PROFILE_SETUP.name },
-            onSignOut = {
-                authViewModel.signOut()
-                currentScreen = AppScreen.WELCOME.name
-            }
+            onOpenProfile = { currentScreen = AppScreen.PROFILE_SETUP.name }
         )
 
         AppScreen.CHAT.name -> ChatScreen(
@@ -120,7 +116,11 @@ fun OnePieceApp() {
             onOpenScreenSaver = { currentScreen = AppScreen.SCREEN_SAVER.name },
             onOpenHistory = { currentScreen = AppScreen.HISTORY.name },
             onOpenAbout = { currentScreen = AppScreen.ABOUT.name },
-            onOpenProfile = { currentScreen = AppScreen.PROFILE_SETUP.name }
+            onOpenProfile = { currentScreen = AppScreen.PROFILE_SETUP.name },
+            onSignOut = {
+                authViewModel.signOut()
+                currentScreen = AppScreen.WELCOME.name
+            }
         )
 
         AppScreen.HISTORY.name -> ChatHistoryScreen(
