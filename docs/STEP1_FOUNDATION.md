@@ -1,6 +1,6 @@
 # STEP 1: ONE PIECE ASSISTANT Foundation
 
-Status: Audit completed; implementation blueprint approved for staged development.
+Status: Core foundation implemented on `v3.1-foundation`; CI validation is in progress and physical-device acceptance remains pending.
 Target branch: `v3.1-foundation`
 Product name: **ONE PIECE ASSISTANT** (do not rename)
 
@@ -23,14 +23,13 @@ Build in small, testable increments. Do not remove working capabilities just to 
 - Settings, update checking, permanent signing workflow, and signed APK validation.
 - Existing Android 11-compatible design constraints; keep animations and screens lightweight.
 
-### Gaps confirmed in source
+### Remaining gaps after the foundation work
 
-- No real account registration or authentication flow.
-- No persistent user identity/profile or preferred assistant address-name.
-- Current home screen is still a chat prompt screen, not an assistant dashboard.
-- Gemini connection is currently an API-key screen; no separate account-vs-brain onboarding.
+- Google Sign-In is not implemented; the working account provider is Email/Password through Firebase Authentication.
+- Profile and chat data remain local to the device. Firebase account login does not currently provide cloud sync.
 - No agent tool registry, task planner, or permission-gated Android action layer yet.
-- Current app label and many visible labels still say ONE PIECE AI.
+- Image/PDF attachment analysis, persistent user-controlled memory, automations, and background wake-word listening are not implemented.
+- Some legacy visible labels may still say ONE PIECE AI and should be consolidated carefully without changing the approved Home or Login layouts.
 
 ### Critical constraints
 
@@ -43,26 +42,23 @@ Build in small, testable increments. Do not remove working capabilities just to 
 
 ## 3. First-run and returning-user flow
 
-1. Splash / Welcome: ONE PIECE ASSISTANT identity and Get Started / Sign In.
-2. Account access: Create Account, Sign In, Google Sign-In, Forgot Password.
-3. Personal setup: user display name, what the assistant should call the user, preferred language, response style, and voice preference.
-4. Gemini Brain: connect with a Gemini API key, validate it with a safe minimal request, show Connected / Needs attention, model selection, and reconnect/disconnect.
-5. Assistant dashboard: enter even when Gemini is not connected; show the brain as disconnected and guide the user to connect it before AI tasks.
+1. Welcome / Login: Email/Password registration, sign-in, password reset, and an explicit guest path.
+2. Personal setup: display name, preferred assistant address-name, language, and voice-reply preference, stored locally.
+3. Assistant dashboard: available after account sign-in or guest continuation.
+4. Gemini Brain: connect separately with a user-supplied Gemini API key. Chat routes to Settings when no key is configured; a live connection test is still a pending enhancement.
 
 Returning users should resume their authenticated session and open the dashboard. Sign-out must be explicit and must not silently erase local chats or the Gemini key.
 
 ## 4. Authentication architecture decision
 
-Recommended first implementation: Firebase Authentication with Email/Password and Google Sign-In, because it supports a real account, password reset, and a standard Android integration path.
+Implemented first provider: Firebase Authentication Email/Password. The Android app configuration is in `app/google-services.json`, and Email/Password has been enabled in the owner's Firebase console.
 
-Prerequisites before enabling live authentication:
-- A Firebase project owned/controlled by the app owner.
-- Android app registered with package `com.onepiece.ai`.
-- Correct SHA-1 and SHA-256 fingerprints registered for Google Sign-In.
-- Firebase configuration file and enabled Email/Password + Google providers.
-- A decision on whether user profile data stays on-device initially or is stored in a database.
+Remaining authentication work:
+- Run an end-to-end registration, sign-in, password-reset, sign-out, and cold-start session test on a physical Android device.
+- Google Sign-In is not implemented. If it is added later, register the permanent release SHA-1/SHA-256 fingerprints in Firebase and configure the Google provider.
+- Keep profile and chat data local until a separate, explicit cloud-sync design is approved.
 
-Until those owner-controlled settings are supplied and verified, only UI scaffolding may be built. Never ship a fake login or claim Google Sign-In works without an end-to-end test.
+Never ship a fake login or claim an untested authentication flow works.
 
 ## 5. Gemini Brain architecture
 
@@ -119,8 +115,9 @@ For the first foundation UI, Tools, Memory, and Automations may be clearly marke
 - All navigation destinations work or are explicitly marked unavailable.
 
 ### Step 1C: Account and profile
-- Real Firebase authentication only after owner configuration is available.
-- Registration, sign-in, Google sign-in, password reset, sign-out, and session restore tested.
+- Firebase Email/Password account flow is implemented using owner-provided project configuration.
+- Registration, sign-in, password reset, sign-out, and session restore require physical-device end-to-end verification.
+- Google Sign-In remains out of scope until implemented and configured.
 - Profile setup and editing persist safely.
 
 ### Step 1D: Gemini Brain connection
@@ -135,4 +132,4 @@ For the first foundation UI, Tools, Memory, and Automations may be clearly marke
 
 ## 10. Current external dependency
 
-Live account login cannot be completed from repository code alone. The Firebase project and its Android configuration are owner-controlled credentials/configuration and must be supplied before live auth can be enabled. This does not block repository audit, UI design, navigation work, local profile scaffolding, or Gemini Brain UI work.
+Firebase Email/Password is now configured in the repository and Firebase console. The remaining live validation requires installing the signed APK on an Android device and completing real account flows. Google Sign-In, cloud profile sync, and cloud chat sync are not currently provided.
