@@ -47,7 +47,7 @@ fun HomeScreen(
     onOpenProfile: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val apiConnected = remember(context) {
+    val apiKeySaved = remember(context) {
         mutableStateOf(ApiKeyStorage.getApiKey(context).isNotBlank())
     }
     val voiceInput = rememberLauncherForActivityResult(
@@ -100,16 +100,16 @@ fun HomeScreen(
                 Column(Modifier.padding(horizontal = 15.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(9.dp).background(
-                            if (apiConnected.value) Color(0xFF24834E) else Color(0xFFB4771B), CircleShape))
+                            if (apiKeySaved.value) Color(0xFFB4771B) else Color(0xFF8797A3), CircleShape))
                         Spacer(Modifier.width(9.dp))
                         Column(Modifier.weight(1f)) {
                             Text("GEMINI BRAIN", color = Leather, fontSize = 9.sp,
                                 fontWeight = FontWeight.Black, letterSpacing = 1.8.sp)
-                            Text(if (apiConnected.value) "Your AI is ready to sail" else "Connect your AI to begin",
+                            Text(if (apiKeySaved.value) "API key saved on this device" else "Connect your AI to begin",
                                 color = MapInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                         TextButton(onClick = onOpenSettings) {
-                            Text(if (apiConnected.value) "MANAGE" else "CONNECT",
+                            Text(if (apiKeySaved.value) "MANAGE" else "CONNECT",
                                 color = Leather, fontSize = 10.sp, fontWeight = FontWeight.Black)
                         }
                     }
@@ -166,7 +166,7 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                             Text("ASSISTANT", color = Treasure, fontSize = 12.sp,
                                 fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                            Text("TAP TO TALK", color = Color.White, fontSize = 8.sp,
+                            Text("TAP TO CHAT", color = Color.White, fontSize = 8.sp,
                                 fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
                         }
                     }

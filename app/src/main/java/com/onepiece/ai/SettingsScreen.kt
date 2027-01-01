@@ -57,11 +57,11 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Gemini Brain", color = OnePiecePalette.Foam, fontWeight = FontWeight.Bold)
-                        Text(if (apiKey.isNotBlank()) "API key stored securely on this device" else "Connect an API key to activate AI replies",
+                        Text(if (apiKey.isNotBlank()) "API key saved securely on this device. Connection is checked when you send a prompt." else "Connect an API key to activate AI replies",
                             color = OnePiecePalette.Muted, fontSize = 12.sp)
                     }
-                    Text(if (apiKey.isNotBlank()) "READY" else "OFFLINE",
-                        color = if (apiKey.isNotBlank()) Color(0xFF5BE0A0) else OnePiecePalette.Gold,
+                    Text(if (apiKey.isNotBlank()) "KEY SAVED" else "NOT SET",
+                        color = OnePiecePalette.Gold,
                         fontSize = 10.sp, fontWeight = FontWeight.Black)
                 }
                 Spacer(Modifier.height(13.dp))
