@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -148,8 +149,10 @@ fun ChatScreen(
                         messages = partial
                         streamingText = ""
                     }
-                    runCatching {
-                        persistChat(partial, requestSessionId, requestSessionTitle)
+                    withContext(NonCancellable) {
+                        runCatching {
+                            persistChat(partial, requestSessionId, requestSessionTitle)
+                        }
                     }
                 }
                 throw cancelled
